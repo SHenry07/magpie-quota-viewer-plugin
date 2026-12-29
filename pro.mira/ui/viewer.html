@@ -1,0 +1,944 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Magpie 额度看板</title>
+  <style>
+    :root {
+      --bg: var(--background, #f6f8fb);
+      --fg: var(--foreground, #0f172a);
+      --surface: var(--card, #ffffff);
+      --muted-bg: var(--muted, #eef2f7);
+      --muted-fg: var(--muted-foreground, #64748b);
+      --line: var(--border, #e2e8f0);
+      --brand: var(--primary, #2563eb);
+      --brand-fg: var(--primary-foreground, #ffffff);
+      --sec: var(--secondary, #eff6ff);
+      --ok: #16a34a;
+      --ok-bg: rgba(22, 163, 74, .12);
+      --warn: #d97706;
+      --warn-bg: rgba(217, 119, 6, .13);
+      --danger: #dc2626;
+      --danger-bg: rgba(220, 38, 38, .12);
+      --sans: var(--font-sans, "Segoe UI", "PingFang SC", "Microsoft YaHei", system-ui, -apple-system, sans-serif);
+      --mono: var(--font-mono, "Cascadia Code", "JetBrains Mono", Consolas, monospace);
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: var(--background, #0b1120);
+        --fg: var(--foreground, #f1f5f9);
+        --surface: var(--card, #111827);
+        --muted-bg: var(--muted, #1e293b);
+        --muted-fg: var(--muted-foreground, #94a3b8);
+        --line: var(--border, #243045);
+        --sec: var(--secondary, #172554);
+      }
+    }
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0; padding: 0; height: 100%;
+      background: var(--bg); color: var(--fg);
+      font-family: var(--sans); font-size: 13.5px; line-height: 1.5;
+      overflow-x: hidden;
+    }
+    .shell { display: flex; flex-direction: column; min-height: 100%; max-width: 100%; }
+    .topbar {
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
+      padding: 12px 16px; border-bottom: 1px solid var(--line); background: var(--surface);
+      flex-wrap: wrap; position: sticky; top: 0; z-index: 10;
+    }
+    .brand-group { display: flex; align-items: center; gap: 10px; min-width: 0; flex: 1 1 auto; }
+    .badge-pill {
+      display: inline-flex; align-items: center; gap: 5px;
+      padding: 3px 10px; border-radius: 999px; font-size: 11.5px; font-weight: 700;
+      background: var(--sec); color: var(--brand); border: 1px solid rgba(37, 99, 235, .24);
+      white-space: nowrap; flex-shrink: 0;
+    }
+    .title-text { font-size: 15px; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .fresh-pill {
+      display: inline-flex; align-items: center; gap: 6px;
+      padding: 3px 10px; border-radius: 999px; font-size: 11.5px; font-weight: 600;
+      background: var(--muted-bg); color: var(--muted-fg); white-space: nowrap;
+    }
+    .fresh-pill.stale { background: var(--warn-bg); color: var(--warn); }
+    .fresh-pill.fresh { background: var(--ok-bg); color: var(--ok); }
+    .actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .btn {
+      display: inline-flex; align-items: center; justify-content: center; gap: 5px;
+      padding: 6px 12px; min-height: 32px; border-radius: 8px;
+      font-size: 12px; font-weight: 600; border: 1px solid var(--line);
+      background: var(--surface); color: var(--fg); cursor: pointer;
+      transition: background .15s, border-color .15s, opacity .15s; white-space: nowrap;
+    }
+    .btn:hover:not(:disabled) { background: var(--muted-bg); }
+    .btn:disabled { opacity: .6; cursor: wait; }
+    .btn.primary { background: var(--brand); color: var(--brand-fg); border-color: var(--brand); }
+    .btn.primary:hover:not(:disabled) { opacity: .92; }
+    .main { flex: 1; padding: 16px; max-width: 1120px; width: 100%; margin: 0 auto; min-width: 0; }
+    .kpi-grid {
+      display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px;
+      margin-bottom: 14px;
+    }
+    .kpi {
+      background: var(--surface); border: 1px solid var(--line); border-radius: 12px;
+      padding: 12px 14px; min-width: 0;
+    }
+    .kpi-label { font-size: 11.5px; color: var(--muted-fg); font-weight: 600; }
+    .kpi-val { font-size: 24px; font-weight: 800; line-height: 1.2; margin-top: 4px; font-variant-numeric: tabular-nums; }
+    .kpi-val.ok { color: var(--ok); }
+    .kpi-val.low { color: var(--warn); }
+    .kpi-val.exhausted { color: var(--danger); }
+    .toolbar {
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
+      flex-wrap: wrap; margin-bottom: 14px;
+    }
+    .pills { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+    .pill {
+      padding: 5px 12px; border-radius: 999px; font-size: 12px; font-weight: 600;
+      border: 1px solid var(--line); background: var(--surface); color: var(--muted-fg);
+      cursor: pointer; transition: all .15s;
+    }
+    .pill.active { background: var(--brand); color: var(--brand-fg); border-color: var(--brand); }
+    .meta-hint { font-size: 12px; color: var(--muted-fg); }
+    .cards {
+      display: grid; grid-template-columns: repeat(auto-fill, minmax(min(340px, 100%), 1fr));
+      gap: 12px;
+    }
+    .card {
+      background: var(--surface); border: 1px solid var(--line); border-radius: 14px;
+      padding: 14px 15px; display: flex; flex-direction: column; gap: 12px; min-width: 0;
+      box-shadow: 0 1px 2px rgba(15, 23, 42, .04);
+    }
+    .card.exhausted { border-color: rgba(220, 38, 38, .38); }
+    .card.low { border-color: rgba(217, 119, 6, .38); }
+    .card-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
+    .card-title-wrap { min-width: 0; flex: 1 1 auto; }
+    .card-name { font-size: 15px; font-weight: 750; overflow-wrap: anywhere; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+    .card-sub { font-size: 11.5px; color: var(--muted-fg); margin-top: 2px; display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+    .tag {
+      display: inline-flex; align-items: center; padding: 1px 7px; border-radius: 6px;
+      font-size: 11px; font-weight: 600; background: var(--muted-bg); color: var(--muted-fg);
+      max-width: 100%; overflow-wrap: anywhere;
+    }
+    .tag.live { background: var(--sec); color: var(--brand); }
+    .status-chip {
+      display: inline-flex; align-items: center; gap: 5px;
+      padding: 3px 9px; border-radius: 999px; font-size: 11.5px; font-weight: 700;
+      white-space: nowrap; flex-shrink: 0;
+    }
+    .status-chip.ok { background: var(--ok-bg); color: var(--ok); }
+    .status-chip.low { background: var(--warn-bg); color: var(--warn); }
+    .status-chip.exhausted { background: var(--danger-bg); color: var(--danger); }
+    .dot { width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+    .balance-box {
+      display: flex; align-items: baseline; justify-content: space-between; gap: 8px;
+      padding: 10px 12px; border-radius: 10px; background: var(--muted-bg); min-width: 0;
+    }
+    .balance-label { font-size: 12px; color: var(--muted-fg); font-weight: 600; flex-shrink: 0; }
+    .balance-val { font-size: 18px; font-weight: 800; font-family: var(--mono); min-width: 0; overflow-wrap: anywhere; text-align: right; }
+    .win-list { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+    .win-item { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
+    .win-row { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; font-size: 12.5px; min-width: 0; }
+    .win-name { font-weight: 650; min-width: 0; flex: 1 1 auto; overflow-wrap: anywhere; }
+    .win-pct { font-family: var(--mono); font-weight: 750; font-size: 13px; flex-shrink: 0; white-space: nowrap; }
+    .win-pct.ok { color: var(--ok); }
+    .win-pct.low { color: var(--warn); }
+    .win-pct.exhausted { color: var(--danger); }
+    .bar-track {
+      width: 100%; height: 9px; border-radius: 999px; background: var(--muted-bg);
+      overflow: hidden;
+    }
+    .bar-fill { height: 100%; border-radius: 999px; transition: width .25s ease; }
+    .bar-fill.ok { background: linear-gradient(90deg, #22c55e, #16a34a); }
+    .bar-fill.low { background: linear-gradient(90deg, #f59e0b, #d97706); }
+    .bar-fill.exhausted { background: linear-gradient(90deg, #ef4444, #dc2626); }
+    .win-meta {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      font-size: 11.5px; color: var(--muted-fg); flex-wrap: wrap; min-width: 0;
+    }
+    .win-meta > span { min-width: 0; max-width: 100%; overflow-wrap: anywhere; }
+    .models-wrap {
+      border-top: 1px dashed var(--line); padding-top: 10px;
+      display: flex; flex-direction: column; gap: 6px;
+    }
+    .models-title { font-size: 11.5px; color: var(--muted-fg); font-weight: 650; }
+    .model-chips { display: flex; flex-wrap: wrap; gap: 5px; }
+    .model-chip {
+      padding: 2px 8px; border-radius: 6px; font-size: 11px; font-weight: 600;
+      background: var(--bg); border: 1px solid var(--line); color: var(--fg);
+      max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    }
+    .card-foot {
+      font-size: 11px; color: var(--muted-fg); display: flex;
+      justify-content: space-between; gap: 8px; flex-wrap: wrap;
+      border-top: 1px solid var(--line); padding-top: 6px;
+    }
+    .empty-box {
+      background: var(--surface); border: 1px dashed var(--line); border-radius: 14px;
+      padding: 28px 20px; text-align: center; max-width: 560px; margin: 24px auto;
+    }
+    .empty-box h3 { margin: 0 0 8px; font-size: 16px; }
+    .empty-box p { margin: 0 0 14px; color: var(--muted-fg); font-size: 13px; }
+    .empty-actions { display: flex; justify-content: center; gap: 8px; flex-wrap: wrap; }
+    .raw-view {
+      display: none; background: var(--surface); border: 1px solid var(--line);
+      border-radius: 12px; padding: 14px; overflow: auto; font-family: var(--mono);
+      font-size: 12px; white-space: pre-wrap; word-break: break-word; margin: 0;
+    }
+    .raw-view.show { display: block; }
+    .toast {
+      position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%) translateY(12px);
+      background: #0f172a; color: #f8fafc; padding: 8px 14px; border-radius: 999px;
+      font-size: 12px; font-weight: 600; opacity: 0; pointer-events: none;
+      transition: opacity .18s, transform .18s; z-index: 99; max-width: calc(100vw - 24px);
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+    .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+    @media (max-width: 600px) {
+      .topbar { padding: 10px 12px; }
+      .main { padding: 12px; }
+      .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+      .kpi { padding: 10px 12px; }
+      .kpi-val { font-size: 21px; }
+      .btn { min-height: 38px; padding: 6px 11px; }
+      .cards { grid-template-columns: 1fr; gap: 10px; }
+    }
+  </style>
+</head>
+<body>
+  <div class="shell">
+    <div class="topbar">
+      <div class="brand-group">
+        <span class="badge-pill">Magpie 额度</span>
+        <span class="title-text" id="docTitle">_magpie_quotas.json</span>
+        <span class="fresh-pill" id="freshPill">等待数据</span>
+      </div>
+      <div class="actions">
+        <button type="button" class="btn primary" id="refreshBtn">刷新额度</button>
+        <button type="button" class="btn" id="demoBtn">示例预览</button>
+        <button type="button" class="btn" id="rawBtn">源码</button>
+      </div>
+    </div>
+
+    <div class="main">
+      <div id="dashWrap">
+        <div class="kpi-grid" id="kpiGrid"></div>
+        <div class="toolbar">
+          <div class="pills" id="filterPills"></div>
+          <div class="meta-hint" id="metaHint"></div>
+        </div>
+        <div id="cardsWrap"></div>
+      </div>
+      <pre class="raw-view" id="rawView"></pre>
+    </div>
+  </div>
+  <div class="toast" id="toast"></div>
+
+  <script>
+    (function () {
+      var space = window.space || null;
+      var rawText = '';
+      var parsedState = null;
+      var activeFilter = 'all';
+      var showRaw = false;
+      var usingSample = false;
+      var isLiveOverlay = false;
+      var isRefreshing = false;
+
+      var SAMPLE_DATA = {
+        schemaVersion: '1.0',
+        source: 'magpie-sample',
+        fetchedAt: new Date(Date.now() - 180000).toISOString(),
+        fetchedTs: Math.floor((Date.now() - 180000) / 1000),
+        latencyMs: 24,
+        catalogMerged: true,
+        providers: [
+          {
+            provider: 'opendesign',
+            name: 'Open Design',
+            kind: 'subscription',
+            plan: 'Design Plan Go',
+            balance: '$1.00',
+            renew: 'auto',
+            lastServedAt: new Date(Date.now() - 120000).toISOString(),
+            last: true,
+            windows: [
+              { name: '5 hours', used: 34.6, remaining: 65.4, limit: 50000, amount: 17287, unit: 'credits', display: '17.3k / 50k credits', resetsAt: new Date(Date.now() + 2 * 3600000 + 18 * 60000).toISOString() },
+              { name: '7 days', used: 82.0, remaining: 18.0, limit: 150000, amount: 123000, unit: 'credits', display: '123k / 150k credits', resetsAt: new Date(Date.now() + 41 * 3600000).toISOString() }
+            ],
+            models: [
+              { id: 'opendesign/deepseek-v4.1-flash', displayName: 'DeepSeek V4.1 Flash' },
+              { id: 'opendesign/minimax-m4', displayName: 'MiniMax-M4' }
+            ]
+          },
+          {
+            provider: 'minimax-cn',
+            name: 'MiniMax (China)',
+            kind: 'plan',
+            plan: 'Coding Plan',
+            balance: null,
+            lastServedAt: new Date(Date.now() - 4200000).toISOString(),
+            last: false,
+            windows: [
+              { name: '5 hours', used: 12.0, remaining: 88.0, limit: null, amount: null, unit: null, display: null, resetsAt: new Date(Date.now() + 4 * 3600000 + 5 * 60000).toISOString() },
+              { name: '7 days', used: 4.0, remaining: 96.0, limit: null, amount: null, unit: null, display: null, resetsAt: new Date(Date.now() + 5 * 86400000).toISOString() }
+            ],
+            models: [
+              { id: 'minimax-cn/MiniMax-M4', displayName: 'MiniMax-M4' },
+              { id: 'minimax-cn/DeepSeek-Flash', displayName: 'DeepSeek V4.1 Flash' },
+              { id: 'minimax-cn/MiniMax-M3.1-Flash', displayName: 'MiniMax-M3.1-Flash' }
+            ]
+          },
+          {
+            provider: 'paygo-demo',
+            name: 'Pay-As-You-Go Pool',
+            kind: 'balance',
+            plan: 'Prepaid',
+            balance: '$42.50',
+            lastServedAt: new Date(Date.now() - 900000).toISOString(),
+            last: false,
+            windows: [],
+            models: [
+              { id: 'paygo-demo/glm-5.3', displayName: 'GLM-5.3' },
+              { id: 'paygo-demo/claude-sonnet', displayName: 'Claude Sonnet' }
+            ]
+          },
+          {
+            provider: 'burst-demo',
+            name: 'Burst Window Pool',
+            kind: 'subscription',
+            plan: 'Starter',
+            balance: null,
+            last: false,
+            windows: [
+              { name: '5 hours', used: 100, remaining: 0, limit: 10000, amount: 10000, unit: 'credits', display: '10k / 10k credits', resetsAt: new Date(Date.now() + 47 * 60000).toISOString() }
+            ],
+            models: [
+              { id: 'burst-demo/fast-coder', displayName: 'Fast Coder' }
+            ]
+          }
+        ]
+      };
+
+      function safeText(v, maxLen) {
+        if (typeof v === 'string') return maxLen ? v.slice(0, maxLen) : v;
+        if (typeof v === 'number') return isFinite(v) ? String(v) : '';
+        if (typeof v === 'boolean') return String(v);
+        return '';
+      }
+
+      function esc(s) {
+        return safeText(s)
+          .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+      }
+
+      function buildSanitizedSnapshotJson(state) {
+        var provs = [];
+        for (var i = 0; i < state.providers.length; i++) {
+          var p = state.providers[i];
+          var wins = [];
+          for (var j = 0; j < p.windows.length; j++) {
+            var w = p.windows[j];
+            wins.push({
+              name: w.name,
+              used: w.used,
+              remaining: w.remaining,
+              limit: w.limit,
+              amount: w.amount,
+              display: w.display || null,
+              resetsAt: w.resetsAt || null
+            });
+          }
+          var mods = [];
+          for (var k = 0; k < p.models.length; k++) {
+            mods.push({ id: p.models[k], displayName: p.models[k] });
+          }
+          provs.push({
+            provider: p.provider,
+            name: p.name,
+            kind: p.kind,
+            plan: p.plan || null,
+            balance: p.balance,
+            renew: p.renew || null,
+            until: p.until || null,
+            lastServedAt: p.lastServedAt || null,
+            last: Boolean(p.last),
+            windows: wins,
+            models: mods
+          });
+        }
+        return JSON.stringify({
+          schemaVersion: '1.0',
+          source: 'magpie-sanitized',
+          fetchedTs: state.fetchedTs,
+          latencyMs: state.latencyMs,
+          providers: provs
+        });
+      }
+
+      function hasLiveService() {
+        return Boolean(space && space.service && typeof space.service.call === 'function');
+      }
+
+      function toast(msg) {
+        if (space && space.ui && typeof space.ui.toast === 'function') {
+          try { space.ui.toast(msg); } catch (e) {}
+        }
+        var el = document.getElementById('toast');
+        if (!el) return;
+        el.textContent = msg;
+        el.classList.add('show');
+        clearTimeout(el._t);
+        el._t = setTimeout(function () { el.classList.remove('show'); }, 2400);
+      }
+
+      function toNum(v) {
+        if (typeof v === 'number' && isFinite(v)) return v;
+        if (typeof v === 'string' && v.trim() !== '') {
+          var n = Number(v.trim().replace(/^[$¥€£]+/, '').replace(/,/g, '').replace(/%$/, ''));
+          if (isFinite(n)) return n;
+        }
+        return null;
+      }
+
+      function round1(n) {
+        return Math.max(0, Math.min(100, Math.round(n * 10) / 10));
+      }
+
+      function parseWindow(raw) {
+        var w = raw && typeof raw === 'object' ? raw : {};
+        var used = toNum(w.used);
+        var rem = toNum(w.remaining);
+        var limit = toNum(w.limit);
+        var amount = toNum(w.amount);
+        var pct = null;
+        if (rem !== null && used !== null && rem >= 0 && rem <= 100 && used >= 0 && used <= 100 && Math.abs((rem + used) - 100) <= 2.5) {
+          pct = round1(rem);
+        } else if (limit === null && rem !== null && rem >= 0 && rem <= 100) {
+          pct = round1(rem);
+        } else if (limit === null && used !== null && used >= 0 && used <= 100) {
+          pct = round1(100 - used);
+        } else if (amount !== null && limit !== null && limit > 0) {
+          pct = round1(((limit - amount) / limit) * 100);
+        } else if (rem !== null && limit !== null && limit > 0) {
+          pct = round1((rem / limit) * 100);
+        } else if (used !== null && limit !== null && limit > 0) {
+          pct = round1(((limit - used) / limit) * 100);
+        } else if (rem !== null && used !== null && (rem + used) > 0) {
+          pct = round1((rem / (rem + used)) * 100);
+        } else if (rem !== null && rem <= 0) {
+          pct = 0;
+        }
+        var status = 'ok';
+        if (pct !== null) {
+          if (pct <= 0) status = 'exhausted';
+          else if (pct < 25) status = 'low';
+        }
+        return {
+          name: safeText(w.name, 80) || 'Quota',
+          used: used,
+          remaining: rem,
+          limit: limit,
+          amount: amount,
+          display: safeText(w.display, 120),
+          resetsAt: safeText(w.resetsAt, 64) || null,
+          remainPct: pct,
+          status: status
+        };
+      }
+
+      function parseSnapshot(text) {
+        var trimmed = String(text || '').trim();
+        if (!trimmed) return { ok: false, empty: true, providers: [] };
+        var obj;
+        try { obj = JSON.parse(trimmed); } catch (e) { return { ok: false, error: 'JSON 格式无法解析', providers: [] }; }
+        if (obj && !Array.isArray(obj) && obj.ok === false && obj.error) {
+          return { ok: false, error: safeText(obj.error, 200) || '请求失败', providers: [] };
+        }
+        var rawList = Array.isArray(obj) ? obj : (obj && (Array.isArray(obj.providers) ? obj.providers : (Array.isArray(obj.data) ? obj.data : (Array.isArray(obj.items) ? obj.items : null))));
+        if (!Array.isArray(rawList)) return { ok: false, error: '未找到 providers 或 data 数组', providers: [] };
+
+        var providers = [];
+        var stats = { total: 0, ok: 0, low: 0, exhausted: 0, models: 0 };
+        for (var i = 0; i < rawList.length; i++) {
+          var it = rawList[i];
+          if (!it || typeof it !== 'object') continue;
+          var wins = [];
+          var rw = Array.isArray(it.windows) ? it.windows : [];
+          for (var j = 0; j < rw.length; j++) wins.push(parseWindow(rw[j]));
+          var models = [];
+          var rm = Array.isArray(it.models) ? it.models : [];
+          for (var k = 0; k < rm.length; k++) {
+            var m = rm[k];
+            if (typeof m === 'string' && m.trim()) models.push(m.trim().slice(0, 100));
+            else if (m && typeof m === 'object') {
+              var dn = (safeText(m.displayName, 100) || safeText(m.id, 120)).trim();
+              if (dn) models.push(dn);
+            }
+          }
+          var minPct = null;
+          for (var q = 0; q < wins.length; q++) {
+            if (wins[q].remainPct !== null && (minPct === null || wins[q].remainPct < minPct)) minPct = wins[q].remainPct;
+          }
+          var bal = (it.balance !== null && it.balance !== undefined) ? (safeText(it.balance, 64) || null) : null;
+          var balNum = toNum(bal);
+          var st = 'ok';
+          if (minPct !== null) {
+            if (minPct <= 0) st = 'exhausted';
+            else if (minPct < 25) st = 'low';
+          } else if (balNum !== null && balNum <= 0) {
+            st = 'exhausted';
+          }
+          var provStr = safeText(it.provider, 120).trim();
+          var nameStr = safeText(it.name, 120).trim() || provStr || 'Unknown';
+          var provKey = (provStr || nameStr).toLowerCase();
+          providers.push({
+            provider: provStr,
+            name: nameStr,
+            provKey: provKey,
+            acctNo: null,
+            kind: safeText(it.kind, 60).trim(),
+            plan: safeText(it.plan, 80).trim(),
+            balance: bal,
+            renew: safeText(it.renew, 64).trim(),
+            until: safeText(it.until, 64).trim(),
+            last: Boolean(it.last),
+            lastServedAt: safeText(it.lastServedAt, 64).trim(),
+            windows: wins,
+            models: models,
+            minPct: minPct,
+            status: st
+          });
+          stats.total++;
+          stats[st]++;
+          stats.models += models.length;
+        }
+        var groupsByProv = {};
+        for (var g = 0; g < providers.length; g++) {
+          var gk = providers[g].provKey;
+          if (!gk) continue;
+          if (!groupsByProv[gk]) groupsByProv[gk] = [];
+          groupsByProv[gk].push(providers[g]);
+        }
+        for (var gkey in groupsByProv) {
+          if (!Object.prototype.hasOwnProperty.call(groupsByProv, gkey)) continue;
+          var grp = groupsByProv[gkey];
+          if (grp.length <= 1) continue;
+          grp.sort(function (a, b) {
+            if (a.last !== b.last) return a.last ? -1 : 1;
+            var sa = a.lastServedAt || '';
+            var sb = b.lastServedAt || '';
+            if (sa !== sb) return sb.localeCompare(sa);
+            var pa = a.plan || '';
+            var pb = b.plan || '';
+            if (pa !== pb) return pa.localeCompare(pb);
+            var ba = a.balance || '';
+            var bb = b.balance || '';
+            if (ba !== bb) return ba.localeCompare(bb);
+            var wa = a.windows.map(function (w) { return w.name + ':' + (w.remainPct === null ? '' : w.remainPct); }).join('|');
+            var wb = b.windows.map(function (w) { return w.name + ':' + (w.remainPct === null ? '' : w.remainPct); }).join('|');
+            return wa.localeCompare(wb);
+          });
+          for (var gi = 0; gi < grp.length; gi++) {
+            grp[gi].acctNo = gi + 1;
+          }
+        }
+        var rank = { exhausted: 0, low: 1, ok: 2 };
+        providers.sort(function (a, b) {
+          if (rank[a.status] !== rank[b.status]) return rank[a.status] - rank[b.status];
+          var pa = a.minPct === null ? 999 : a.minPct;
+          var pb = b.minPct === null ? 999 : b.minPct;
+          if (pa !== pb) return pa - pb;
+          if (a.last !== b.last) return a.last ? -1 : 1;
+          var cmp = a.name.localeCompare(b.name);
+          if (cmp !== 0) return cmp;
+          return (a.acctNo || 0) - (b.acctNo || 0);
+        });
+        var fetchedAt = obj && !Array.isArray(obj) ? (obj.fetchedAt || obj.fetched_at || null) : null;
+        var fetchedTs = obj && !Array.isArray(obj) ? toNum(obj.fetchedTs !== undefined ? obj.fetchedTs : obj.fetched_ts) : null;
+        if (!fetchedTs && fetchedAt) {
+          var ms = Date.parse(fetchedAt);
+          if (isFinite(ms)) fetchedTs = Math.floor(ms / 1000);
+        }
+        return {
+          ok: true,
+          fetchedAt: fetchedAt,
+          fetchedTs: fetchedTs,
+          latencyMs: obj && !Array.isArray(obj) ? toNum(obj.latencyMs) : null,
+          providers: providers,
+          stats: stats
+        };
+      }
+
+      function extractServiceResult(res) {
+        if (!res) return { ok: false, error: '本机服务未返回数据' };
+        if (typeof res === 'string') return { ok: true, rawText: res };
+        var inner = res.result && typeof res.result === 'object' ? res.result : res;
+        if (inner.isError === true) {
+          if (inner.structuredContent && inner.structuredContent.error) {
+            return { ok: false, error: String(inner.structuredContent.error) };
+          }
+          if (Array.isArray(inner.content)) {
+            for (var e = 0; e < inner.content.length; e++) {
+              if (inner.content[e] && typeof inner.content[e].text === 'string') {
+                try {
+                  var ep = JSON.parse(inner.content[e].text);
+                  if (ep && ep.error) return { ok: false, error: String(ep.error) };
+                } catch (_) {
+                  return { ok: false, error: inner.content[e].text };
+                }
+              }
+            }
+          }
+          return { ok: false, error: '本机 Magpie 查询失败' };
+        }
+        if (inner.structuredContent && typeof inner.structuredContent === 'object') {
+          if (inner.structuredContent.ok === false && inner.structuredContent.error) {
+            return { ok: false, error: String(inner.structuredContent.error) };
+          }
+          return { ok: true, rawText: JSON.stringify(inner.structuredContent, null, 2) };
+        }
+        if (Array.isArray(inner.content)) {
+          for (var i = 0; i < inner.content.length; i++) {
+            var block = inner.content[i];
+            if (block && typeof block.text === 'string' && block.text.trim()) {
+              return { ok: true, rawText: block.text.trim() };
+            }
+          }
+        }
+        if (Array.isArray(inner) || Array.isArray(inner.providers) || Array.isArray(inner.data)) {
+          return { ok: true, rawText: JSON.stringify(inner, null, 2) };
+        }
+        return { ok: false, error: '无法识别本机服务返回格式' };
+      }
+
+      function fmtCountdown(iso) {
+        if (!iso) return '';
+        var ms = Date.parse(iso);
+        if (!isFinite(ms)) return '';
+        var diffMin = Math.round((ms - Date.now()) / 60000);
+        if (diffMin <= 0) return '即将重置';
+        if (diffMin < 60) return diffMin + ' 分钟后重置';
+        var h = Math.floor(diffMin / 60);
+        var m = diffMin % 60;
+        if (h < 24) return h + 'h ' + (m < 10 ? '0' : '') + m + 'm 后重置';
+        var d = Math.floor(h / 24);
+        var rh = h % 24;
+        return d + ' 天 ' + rh + 'h 后重置';
+      }
+
+      function fmtRelativePast(iso) {
+        if (!iso) return '';
+        var ms = Date.parse(iso);
+        if (!isFinite(ms)) return '';
+        var sec = Math.max(0, Math.floor((Date.now() - ms) / 1000));
+        if (sec < 60) return '刚刚调用';
+        var min = Math.floor(sec / 60);
+        if (min < 60) return min + ' 分钟前调用';
+        var h = Math.floor(min / 60);
+        if (h < 24) return h + ' 小时前调用';
+        return Math.floor(h / 24) + ' 天前调用';
+      }
+
+      function fmtAge(ts) {
+        if (!ts) return { text: usingSample ? '示例数据' : '已加载', cls: '' };
+        var sec = Math.max(0, Math.floor(Date.now() / 1000) - ts);
+        if (sec < 60) return { text: '刚刚更新', cls: 'fresh' };
+        var min = Math.floor(sec / 60);
+        if (min < 30) return { text: min + ' 分钟前更新', cls: 'fresh' };
+        if (min < 120) return { text: min + ' 分钟前（建议刷新）', cls: 'stale' };
+        var hr = Math.floor(min / 60);
+        return { text: hr + ' 小时前（已过期）', cls: 'stale' };
+      }
+
+      function sendRefreshPrompt() {
+        var cmd = '请运行 /magpie-quota-viewer 随包脚本 fetch_magpie_quotas.py --out _magpie_quotas.json 刷新本机 Magpie 剩余额度快照（零凭据只读），并用一句话汇报各渠道剩余额度。';
+        if (space && space.ui && typeof space.ui.fillComposer === 'function') {
+          try {
+            space.ui.fillComposer(cmd);
+            toast('已填入主控输入框，直接发送即可刷新');
+            return;
+          } catch (e) {}
+        }
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(cmd).then(function () {
+            toast('已复制刷新指令，粘贴发给主控即可');
+          }).catch(function () { toast('请让主控运行 fetch_magpie_quotas.py'); });
+        }
+      }
+
+      async function handleRefreshClick() {
+        if (isRefreshing) return;
+        if (!hasLiveService()) {
+          sendRefreshPrompt();
+          return;
+        }
+        var btn = document.getElementById('refreshBtn');
+        isRefreshing = true;
+        if (btn) {
+          btn.disabled = true;
+          btn.textContent = '刷新中…';
+        }
+        try {
+          var res = await space.service.call('magpie', 'get_quotas', {});
+          var ex = extractServiceResult(res);
+          if (!ex.ok) {
+            toast(ex.error || '实时刷新失败，请确认本机 Magpie 正在运行');
+            return;
+          }
+          var parsed = parseSnapshot(ex.rawText);
+          if (!parsed.ok) {
+            toast(parsed.error || '返回数据解析失败');
+            return;
+          }
+          usingSample = false;
+          isLiveOverlay = true;
+          rawText = ex.rawText;
+          parsedState = parsed;
+          var persisted = false;
+          var persistFailed = false;
+          if (space && space.storage && typeof space.storage.set === 'function') {
+            try {
+              var setRes = await space.storage.set('magpie_quotas_snapshot', buildSanitizedSnapshotJson(parsedState));
+              if (setRes && typeof setRes === 'object' && setRes.kept === false) persistFailed = true;
+              else persisted = true;
+            } catch (e) {
+              persistFailed = true;
+            }
+          }
+          render();
+          var lat = parsedState.latencyMs !== null ? (' · ' + parsedState.latencyMs + 'ms') : '';
+          toast(persistFailed
+            ? ('已刷新（' + parsedState.stats.total + ' 个渠道' + lat + '，但写入缓存失败）')
+            : (persisted
+              ? ('已刷新（' + parsedState.stats.total + ' 个渠道' + lat + '）')
+              : ('已刷新当前页（' + parsedState.stats.total + ' 个渠道' + lat + '，未缓存）')));
+        } catch (err) {
+          toast('连不上本机服务：' + ((err && err.message) ? err.message : String(err)));
+        } finally {
+          isRefreshing = false;
+          if (btn) {
+            btn.disabled = false;
+            btn.textContent = '刷新额度';
+          }
+        }
+      }
+
+      function render() {
+        var rawEl = document.getElementById('rawView');
+        var dashEl = document.getElementById('dashWrap');
+        rawEl.textContent = rawText || '';
+        rawEl.className = 'raw-view' + (showRaw ? ' show' : '');
+        dashEl.style.display = showRaw ? 'none' : 'block';
+        document.getElementById('rawBtn').textContent = showRaw ? '看看板' : '源码';
+
+        var freshEl = document.getElementById('freshPill');
+        var kpiEl = document.getElementById('kpiGrid');
+        var pillsEl = document.getElementById('filterPills');
+        var metaEl = document.getElementById('metaHint');
+        var cardsEl = document.getElementById('cardsWrap');
+
+        if (!parsedState || !parsedState.ok) {
+          freshEl.textContent = parsedState && parsedState.error ? '解析失败' : '暂无快照';
+          freshEl.className = 'fresh-pill stale';
+          kpiEl.innerHTML = '';
+          pillsEl.innerHTML = '';
+          metaEl.textContent = '';
+          cardsEl.innerHTML =
+            '<div class="empty-box">' +
+            '<h3>' + esc(parsedState && parsedState.error ? parsedState.error : '还没有 Magpie 额度快照') + '</h3>' +
+            '<p>点「刷新额度」直接拉取电脑上 Magpie 的剩余额度（也可以让主控运行脚本生成 _magpie_quotas.json），或点「示例预览」先看看效果。</p>' +
+            '<div class="empty-actions">' +
+            '<button type="button" class="btn primary" id="emptyRefreshBtn">刷新额度</button>' +
+            '<button type="button" class="btn" id="emptyDemoBtn">加载示例预览</button>' +
+            '</div></div>';
+          var er = document.getElementById('emptyRefreshBtn');
+          if (er) er.onclick = handleRefreshClick;
+          var ed = document.getElementById('emptyDemoBtn');
+          if (ed) ed.onclick = function () { loadSample(false); };
+          return;
+        }
+
+        var age = fmtAge(parsedState.fetchedTs);
+        freshEl.textContent = usingSample ? '示例数据 · 预览模式' : (isLiveOverlay ? ('实时 · ' + age.text) : age.text);
+        freshEl.className = 'fresh-pill ' + (usingSample ? '' : age.cls);
+
+        var st = parsedState.stats;
+        kpiEl.innerHTML =
+          '<div class="kpi"><div class="kpi-label">Magpie 渠道</div><div class="kpi-val">' + st.total + '</div></div>' +
+          '<div class="kpi"><div class="kpi-label">状态正常</div><div class="kpi-val ok">' + st.ok + '</div></div>' +
+          '<div class="kpi"><div class="kpi-label">偏紧 (&lt;25%)</div><div class="kpi-val low">' + st.low + '</div></div>' +
+          '<div class="kpi"><div class="kpi-label">已耗尽</div><div class="kpi-val exhausted">' + st.exhausted + '</div></div>';
+
+        var filters = [
+          { id: 'all', label: '全部 (' + st.total + ')' },
+          { id: 'exhausted', label: '耗尽 (' + st.exhausted + ')' },
+          { id: 'low', label: '偏紧 (' + st.low + ')' },
+          { id: 'ok', label: '正常 (' + st.ok + ')' }
+        ];
+        pillsEl.innerHTML = filters.map(function (f) {
+          return '<button type="button" class="pill' + (activeFilter === f.id ? ' active' : '') + '" data-f="' + f.id + '">' + esc(f.label) + '</button>';
+        }).join('');
+        var pBtns = pillsEl.querySelectorAll('.pill');
+        for (var i = 0; i < pBtns.length; i++) {
+          pBtns[i].onclick = function () {
+            activeFilter = this.getAttribute('data-f');
+            render();
+          };
+        }
+
+        var hints = [];
+        if (st.models > 0) hints.push('关联 ' + st.models + ' 个模型');
+        if (parsedState.latencyMs !== null) hints.push('本地延迟 ' + parsedState.latencyMs + 'ms');
+        if (usingSample) hints.push('当前为示例数据');
+        else if (isLiveOverlay) hints.push('本机直连实时视图');
+        metaEl.textContent = hints.join(' · ');
+
+        var list = parsedState.providers.filter(function (p) {
+          return activeFilter === 'all' || p.status === activeFilter;
+        });
+
+        if (!list.length) {
+          cardsEl.innerHTML = '<div class="empty-box"><h3>当前筛选下没有渠道</h3><p>切回「全部」查看全部 Magpie 渠道额度。</p></div>';
+          return;
+        }
+
+        var statusLabel = { ok: '正常', low: '偏紧', exhausted: '已耗尽' };
+        var html = '<div class="cards">';
+        for (var c = 0; c < list.length; c++) {
+          var p = list[c];
+          html += '<div class="card ' + p.status + '">';
+          html += '<div class="card-head"><div class="card-title-wrap"><div class="card-name">' + esc(p.name);
+          if (p.acctNo !== null) html += ' <span class="tag">#' + p.acctNo + '</span>';
+          if (p.last) html += ' <span class="tag live">最近使用</span>';
+          html += '</div><div class="card-sub">';
+          if (p.provider) html += '<span class="tag">' + esc(p.provider) + '</span>';
+          if (p.plan) html += '<span class="tag">' + esc(p.plan) + '</span>';
+          if (p.kind) html += '<span class="tag">' + esc(p.kind) + '</span>';
+          html += '</div></div>';
+          html += '<span class="status-chip ' + p.status + '"><span class="dot"></span>' + statusLabel[p.status] + '</span></div>';
+
+          if (p.balance !== null && p.balance !== '') {
+            html += '<div class="balance-box"><span class="balance-label">账号余额</span><span class="balance-val">' + esc(p.balance) + '</span></div>';
+          }
+
+          if (p.windows.length > 0) {
+            html += '<div class="win-list">';
+            for (var w = 0; w < p.windows.length; w++) {
+              var win = p.windows[w];
+              var pctTxt = win.remainPct !== null ? ('剩 ' + win.remainPct + '%') : '不限';
+              var barW = win.remainPct !== null ? win.remainPct : 100;
+              var cd = fmtCountdown(win.resetsAt);
+              html += '<div class="win-item">';
+              html += '<div class="win-row"><span class="win-name">' + esc(win.name) + '</span><span class="win-pct ' + win.status + '">' + esc(pctTxt) + '</span></div>';
+              html += '<div class="bar-track"><div class="bar-fill ' + win.status + '" style="width:' + barW + '%"></div></div>';
+              if (win.display || cd) {
+                html += '<div class="win-meta"><span>' + esc(win.display || '') + '</span><span>' + esc(cd) + '</span></div>';
+              }
+              html += '</div>';
+            }
+            html += '</div>';
+          } else if (!p.balance) {
+            html += '<div class="meta-hint">该渠道未返回时间窗或余额明细</div>';
+          }
+
+          if (p.models.length > 0) {
+            html += '<div class="models-wrap"><div class="models-title">可用模型 (' + p.models.length + ')</div><div class="model-chips">';
+            for (var m = 0; m < p.models.length; m++) {
+              html += '<span class="model-chip" title="' + esc(p.models[m]) + '">' + esc(p.models[m]) + '</span>';
+            }
+            html += '</div></div>';
+          }
+
+          var footLeft = fmtRelativePast(p.lastServedAt) || (p.renew ? ('续费：' + p.renew) : '');
+          var footRight = p.until ? ('到期：' + p.until.slice(0, 10)) : '';
+          if (footLeft || footRight) {
+            html += '<div class="card-foot"><span>' + esc(footLeft) + '</span><span>' + esc(footRight) + '</span></div>';
+          }
+          html += '</div>';
+        }
+        html += '</div>';
+        cardsEl.innerHTML = html;
+      }
+
+      function loadSample(silent) {
+        usingSample = true;
+        isLiveOverlay = false;
+        rawText = JSON.stringify(SAMPLE_DATA, null, 2);
+        parsedState = parseSnapshot(rawText);
+        activeFilter = 'all';
+        render();
+        if (!silent) toast('已加载示例数据（仅预览，不含真实凭据）');
+      }
+
+      async function loadFromArtifact() {
+        if (!space || !space.artifact || typeof space.artifact.text !== 'function') {
+          var qp = new URLSearchParams(window.location.search);
+          if (qp.get('demo') === '1') {
+            loadSample(true);
+            return;
+          }
+          render();
+          return;
+        }
+        try {
+          var info = space.artifact.info ? await space.artifact.info() : null;
+          if (info && (info.name || info.path)) {
+            document.getElementById('docTitle').textContent = info.name || info.path;
+          }
+          var res = await space.artifact.text();
+          usingSample = false;
+          isLiveOverlay = false;
+          rawText = (res && res.text) || '';
+          parsedState = parseSnapshot(rawText);
+          var syncPersistFailed = false;
+          if (parsedState.ok && space.storage && typeof space.storage.set === 'function') {
+            try {
+              var loadSetRes = await space.storage.set('magpie_quotas_snapshot', buildSanitizedSnapshotJson(parsedState));
+              if (loadSetRes && typeof loadSetRes === 'object' && loadSetRes.kept === false) syncPersistFailed = true;
+            } catch (e) {
+              syncPersistFailed = true;
+            }
+          }
+          render();
+          if (syncPersistFailed) {
+            toast('快照已打开，但没存进缓存（可能超过单条大小限制）');
+          }
+        } catch (err) {
+          parsedState = { ok: false, error: '读取快照失败', providers: [] };
+          render();
+        }
+      }
+
+      document.getElementById('refreshBtn').onclick = handleRefreshClick;
+      document.getElementById('demoBtn').onclick = function () { loadSample(false); };
+      document.getElementById('rawBtn').onclick = function () {
+        showRaw = !showRaw;
+        render();
+      };
+
+      if (space && space.artifact && typeof space.artifact.onChange === 'function') {
+        space.artifact.onChange(function () { loadFromArtifact(); });
+      }
+      if (space && space.ui && typeof space.ui.onCommand === 'function') {
+        space.ui.onCommand(function (cmd) {
+          if (cmd === 'toggle-magpie-raw') {
+            showRaw = !showRaw;
+            render();
+          }
+        });
+      }
+
+      setInterval(function () {
+        if (parsedState && parsedState.ok && !showRaw && document.visibilityState === 'visible') {
+          render();
+        }
+      }, 30000);
+
+      loadFromArtifact();
+    })();
+  </script>
+</body>
+</html>

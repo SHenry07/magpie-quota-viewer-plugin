@@ -1,0 +1,149 @@
+{
+  "name": "magpie-quota-viewer",
+  "version": "0.1.0",
+  "description": "Unofficial read-only Magpie quota dashboard for Mira on desktop, web, and phone (community plugin, not affiliated with Magpie). Check your computer's local Magpie remaining quotas, reset countdowns, multi-account tags, and model lists with one tap, without calling an LLM or collecting keys. Local program permission: includes a zero-dependency Node.js read-only service (pro.mira/service/magpie-quota-mcp.mjs, single tool get_quotas with writes: false, stopped by Mira after 60s idle). It reads only the Magpie loopback URL from ~/.mirasim/setting.json (never keys; defaults to 127.0.0.1:3425), blocks all non-loopback hosts, calls GET /v1/magpie/quotas (optional MAGPIE_API_KEY env), optionally merges model names from ~/.mirasim/magpie-catalog.json, strips non-display fields by allowlist, writes no files, and spawns no child processes. Also bundles an optional Python 3.9+ stdlib script (skills/magpie-quota-viewer/scripts/fetch_magpie_quotas.py) for writing _magpie_quotas.json on demand or on a schedule.",
+  "author": {
+    "name": "aduhappy",
+    "url": "https://github.com/aduhappy"
+  },
+  "homepage": "https://github.com/aduhappy/magpie-quota-viewer-plugin",
+  "repository": "https://github.com/aduhappy/magpie-quota-viewer-plugin",
+  "license": "MIT",
+  "keywords": [
+    "magpie",
+    "quota",
+    "usage",
+    "models",
+    "dashboard",
+    "mobile",
+    "monitor"
+  ],
+  "extensions": {
+    "pro.mira": {
+      "apiVersion": 1,
+      "engines": ">=0.0.924",
+      "category": "productivity",
+      "displayName": "Magpie Quota Viewer (Unofficial)",
+      "displayNameZh": "Magpie 额度看板（非官方）",
+      "descriptionZh": "在 Mira 的桌面、网页和手机端直接查看电脑上本机 Magpie 的剩余额度、时间窗进度条、重置倒计时和模型列表（社区插件，与 Magpie 官方无关）。点一下就能实时刷新，不走大模型，也不收集密钥。权限说明：为了让沙箱页面读到本机 127.0.0.1:3425，插件带了一个无第三方依赖的 Node.js 只读服务（pro.mira/service/magpie-quota-mcp.mjs，仅含 writes: false 的 get_quotas，空闲 60 秒后由 Mira 自动停掉）。它只读取 ~/.mirasim/setting.json 里的 Magpie 回环地址（不读密钥，默认 127.0.0.1:3425），拒绝一切非回环地址，发只读 GET /v1/magpie/quotas（可选读环境变量 MAGPIE_API_KEY），顺带读 ~/.mirasim/magpie-catalog.json 补全模型名，按白名单去掉敏感字段后返回，不写文件也不起子进程。另附一个可选的 Python 标准库脚本（skills/magpie-quota-viewer/scripts/fetch_magpie_quotas.py），仅在你手动或定时运行时生成 _magpie_quotas.json。",
+      "icon": "pro.mira/icon.png",
+      "cover": "pro.mira/cover.png",
+      "screenshots": [
+        {
+          "src": "pro.mira/screenshots/shot-1-desktop.png",
+          "caption": "Desktop view of Magpie quotas: live refresh, summary counts, status filters, remaining quota bars, reset countdowns, and model tags",
+          "captionZh": "桌面端看板：实时刷新、渠道汇总、状态筛选、剩余额度进度条、重置倒计时与模型标签"
+        },
+        {
+          "src": "pro.mira/screenshots/shot-2-phone.png",
+          "caption": "Phone layout: check and refresh your computer's local Magpie quotas directly from Mira mobile",
+          "captionZh": "手机端窄屏：直接在 Mira 手机上查看和刷新电脑本机 Magpie 的剩余额度与重置时间"
+        },
+        {
+          "src": "pro.mira/screenshots/shot-3-app.png",
+          "caption": "App panel: local connection status, one-tap refresh, optional 60s auto-refresh, sidebar status badge, and manual JSON import",
+          "captionZh": "独立应用面板：本机直连状态、一键刷新、可选 60 秒自动刷新、侧栏状态提示与手动导入抽屉"
+        }
+      ],
+      "requires": {
+        "host": "local",
+        "os": [
+          "darwin",
+          "win32",
+          "linux"
+        ]
+      },
+      "permissions": [
+        "artifact:read"
+      ],
+      "services": [
+        {
+          "id": "magpie",
+          "mcp": "magpie-quota-mcp",
+          "idleSec": 60,
+          "tools": [
+            {
+              "name": "get_quotas",
+              "title": "Read local Magpie quotas",
+              "titleZh": "只读查询本机 Magpie 额度",
+              "writes": false
+            }
+          ]
+        }
+      ],
+      "functions": {
+        "entry": "pro.mira/functions.js",
+        "timeoutSec": 15
+      },
+      "contributes": {
+        "viewers": [
+          {
+            "id": "magpie-quota-viewer",
+            "title": "Magpie Quota Dashboard",
+            "titleZh": "Magpie 额度看板",
+            "files": {
+              "patterns": [
+                "_magpie_quotas.json",
+                "magpie_quotas.json"
+              ]
+            },
+            "mode": "view",
+            "ui": "pro.mira/ui/viewer.html",
+            "surfaces": [
+              "desktop",
+              "web",
+              "phone"
+            ]
+          }
+        ],
+        "actions": [
+          {
+            "id": "summarize-magpie-quotas",
+            "title": "Summarize Magpie Quotas",
+            "titleZh": "汇总 Magpie 剩余额度",
+            "files": {
+              "patterns": [
+                "_magpie_quotas.json",
+                "magpie_quotas.json"
+              ]
+            },
+            "run": {
+              "fn": "summarizeQuotas"
+            }
+          }
+        ],
+        "apps": [
+          {
+            "id": "magpie-quota-app",
+            "title": "Magpie Quota Viewer",
+            "titleZh": "Magpie 额度看板",
+            "ui": "pro.mira/ui/app.html",
+            "surfaces": [
+              "desktop",
+              "web",
+              "phone"
+            ],
+            "status": true
+          }
+        ],
+        "commands": [
+          {
+            "id": "toggle-magpie-raw",
+            "title": "Magpie Quota Dashboard: Toggle Raw JSON",
+            "titleZh": "Magpie 额度看板：切换看板/源码",
+            "run": {
+              "fn": "pingToggleRaw"
+            }
+          }
+        ],
+        "keybindings": [
+          {
+            "command": "toggle-magpie-raw",
+            "key": "mod+shift+q",
+            "when": "viewer"
+          }
+        ]
+      }
+    }
+  }
+}

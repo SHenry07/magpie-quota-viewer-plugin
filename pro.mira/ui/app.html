@@ -1,0 +1,1168 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Magpie 额度看板</title>
+  <style>
+    :root {
+      --bg: var(--background, #f6f8fb);
+      --fg: var(--foreground, #0f172a);
+      --surface: var(--card, #ffffff);
+      --muted-bg: var(--muted, #eef2f7);
+      --muted-fg: var(--muted-foreground, #64748b);
+      --line: var(--border, #e2e8f0);
+      --brand: var(--primary, #2563eb);
+      --brand-fg: var(--primary-foreground, #ffffff);
+      --sec: var(--secondary, #eff6ff);
+      --ok: #16a34a;
+      --ok-bg: rgba(22, 163, 74, .12);
+      --warn: #d97706;
+      --warn-bg: rgba(217, 119, 6, .13);
+      --danger: #dc2626;
+      --danger-bg: rgba(220, 38, 38, .12);
+      --sans: var(--font-sans, "Segoe UI", "PingFang SC", "Microsoft YaHei", system-ui, -apple-system, sans-serif);
+      --mono: var(--font-mono, "Cascadia Code", "JetBrains Mono", Consolas, monospace);
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: var(--background, #0b1120);
+        --fg: var(--foreground, #f1f5f9);
+        --surface: var(--card, #111827);
+        --muted-bg: var(--muted, #1e293b);
+        --muted-fg: var(--muted-foreground, #94a3b8);
+        --line: var(--border, #243045);
+        --sec: var(--secondary, #172554);
+      }
+    }
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0; padding: 0; width: 100%; max-width: 100%; min-height: 100%;
+      background: var(--bg); color: var(--fg);
+      font-family: var(--sans); font-size: 13.5px; line-height: 1.5;
+      overflow-x: hidden;
+    }
+    .wrap { width: 100%; max-width: 960px; min-width: 0; margin: 0 auto; padding: 14px 14px 28px; display: flex; flex-direction: column; gap: 12px; }
+    .hero {
+      background: var(--surface); border: 1px solid var(--line); border-radius: 14px;
+      padding: 14px 15px; display: flex; flex-direction: column; gap: 10px;
+      min-width: 0; max-width: 100%;
+    }
+    .hero-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; min-width: 0; }
+    .hero-title { display: flex; align-items: center; gap: 8px; font-size: 15.5px; font-weight: 800; flex-wrap: wrap; min-width: 0; }
+    .ver-badge {
+      font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 999px;
+      background: var(--sec); color: var(--brand); border: 1px solid rgba(37, 99, 235, .24);
+      white-space: nowrap;
+    }
+    .mode-badge {
+      font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 999px;
+      background: var(--muted-bg); color: var(--muted-fg); white-space: nowrap;
+    }
+    .mode-badge.live { background: var(--ok-bg); color: var(--ok); }
+    .fresh-pill {
+      font-size: 11.5px; font-weight: 650; padding: 3px 9px; border-radius: 999px;
+      background: var(--muted-bg); color: var(--muted-fg); white-space: nowrap; max-width: 100%;
+    }
+    .fresh-pill.fresh { background: var(--ok-bg); color: var(--ok); }
+    .fresh-pill.stale { background: var(--warn-bg); color: var(--warn); }
+    .hero-sub { font-size: 12.5px; color: var(--muted-fg); margin: 0; overflow-wrap: anywhere; }
+    .action-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; min-width: 0; }
+    .btn {
+      display: inline-flex; align-items: center; justify-content: center; gap: 5px;
+      padding: 8px 11px; min-height: 38px; border-radius: 9px; max-width: 100%;
+      font-size: 12.5px; font-weight: 650; border: 1px solid var(--line);
+      background: var(--surface); color: var(--fg); cursor: pointer;
+      transition: background .15s, border-color .15s, opacity .15s; text-align: center;
+    }
+    .btn:hover:not(:disabled) { background: var(--muted-bg); }
+    .btn:disabled { opacity: .6; cursor: wait; }
+    .btn.primary { background: var(--brand); color: var(--brand-fg); border-color: var(--brand); }
+    .btn.primary:hover:not(:disabled) { opacity: .92; }
+    .btn.active-toggle { background: var(--ok-bg); color: var(--ok); border-color: rgba(22, 163, 74, .35); }
+    .btn.subtle { background: var(--muted-bg); border-color: transparent; min-height: 32px; padding: 5px 10px; font-size: 12px; }
+    .alert-bar {
+      display: none; padding: 9px 12px; border-radius: 10px; font-size: 12px;
+      background: var(--warn-bg); color: var(--warn); border: 1px solid rgba(217, 119, 6, .28);
+      align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;
+    }
+    .alert-bar.show { display: flex; }
+    .alert-text { flex: 1 1 200px; overflow-wrap: anywhere; }
+    .kpi-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+    .kpi {
+      background: var(--surface); border: 1px solid var(--line); border-radius: 12px;
+      padding: 10px 12px; min-width: 0;
+    }
+    .kpi-label { font-size: 11px; color: var(--muted-fg); font-weight: 600; }
+    .kpi-val { font-size: 22px; font-weight: 800; line-height: 1.2; margin-top: 3px; font-variant-numeric: tabular-nums; }
+    .kpi-val.ok { color: var(--ok); }
+    .kpi-val.low { color: var(--warn); }
+    .kpi-val.exhausted { color: var(--danger); }
+    .filter-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+    .pills { display: flex; gap: 6px; flex-wrap: wrap; }
+    .pill {
+      padding: 5px 11px; border-radius: 999px; font-size: 12px; font-weight: 600;
+      border: 1px solid var(--line); background: var(--surface); color: var(--muted-fg); cursor: pointer;
+    }
+    .pill.active { background: var(--brand); color: var(--brand-fg); border-color: var(--brand); }
+    .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(320px, 100%), 1fr)); gap: 10px; }
+    .card {
+      background: var(--surface); border: 1px solid var(--line); border-radius: 13px;
+      padding: 13px 14px; display: flex; flex-direction: column; gap: 10px; min-width: 0; max-width: 100%;
+    }
+    .card.exhausted { border-color: rgba(220, 38, 38, .38); }
+    .card.low { border-color: rgba(217, 119, 6, .38); }
+    .card-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; min-width: 0; }
+    .card-head > div { min-width: 0; flex: 1 1 auto; }
+    .card-name { font-size: 14.5px; font-weight: 750; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; overflow-wrap: anywhere; }
+    .card-sub { display: flex; gap: 5px; flex-wrap: wrap; margin-top: 3px; }
+    .tag {
+      padding: 1px 7px; border-radius: 6px; font-size: 11px; font-weight: 600;
+      background: var(--muted-bg); color: var(--muted-fg);
+      max-width: 100%; overflow-wrap: anywhere;
+    }
+    .tag.live { background: var(--sec); color: var(--brand); }
+    .status-chip {
+      display: inline-flex; align-items: center; gap: 5px;
+      padding: 3px 9px; border-radius: 999px; font-size: 11px; font-weight: 700;
+      white-space: nowrap; flex-shrink: 0;
+    }
+    .status-chip.ok { background: var(--ok-bg); color: var(--ok); }
+    .status-chip.low { background: var(--warn-bg); color: var(--warn); }
+    .status-chip.exhausted { background: var(--danger-bg); color: var(--danger); }
+    .dot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+    .balance-box {
+      display: flex; align-items: baseline; justify-content: space-between; gap: 8px;
+      padding: 8px 11px; border-radius: 9px; background: var(--muted-bg); min-width: 0;
+    }
+    .balance-val {
+      font-size: 17px; font-weight: 800; font-family: var(--mono);
+      min-width: 0; overflow-wrap: anywhere; text-align: right;
+    }
+    .win-list { display: flex; flex-direction: column; gap: 9px; min-width: 0; }
+    .win-row { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; font-size: 12.5px; margin-bottom: 4px; min-width: 0; }
+    .win-row > strong { min-width: 0; flex: 1 1 auto; overflow-wrap: anywhere; }
+    .win-pct { font-family: var(--mono); font-weight: 750; flex-shrink: 0; white-space: nowrap; }
+    .win-pct.ok { color: var(--ok); }
+    .win-pct.low { color: var(--warn); }
+    .win-pct.exhausted { color: var(--danger); }
+    .bar-track { width: 100%; height: 8px; border-radius: 999px; background: var(--muted-bg); overflow: hidden; }
+    .bar-fill { height: 100%; border-radius: 999px; transition: width .22s ease; }
+    .bar-fill.ok { background: linear-gradient(90deg, #22c55e, #16a34a); }
+    .bar-fill.low { background: linear-gradient(90deg, #f59e0b, #d97706); }
+    .bar-fill.exhausted { background: linear-gradient(90deg, #ef4444, #dc2626); }
+    .win-meta { display: flex; justify-content: space-between; gap: 6px; font-size: 11px; color: var(--muted-fg); margin-top: 3px; flex-wrap: wrap; min-width: 0; }
+    .win-meta > span { min-width: 0; max-width: 100%; overflow-wrap: anywhere; }
+    .models-wrap { border-top: 1px dashed var(--line); padding-top: 8px; display: flex; flex-direction: column; gap: 5px; }
+    .models-title { font-size: 11px; color: var(--muted-fg); font-weight: 650; }
+    .model-chips { display: flex; flex-wrap: wrap; gap: 5px; }
+    .model-chip {
+      padding: 2px 7px; border-radius: 6px; font-size: 11px; font-weight: 600;
+      background: var(--bg); border: 1px solid var(--line); max-width: 100%;
+      overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    }
+    .card-foot {
+      font-size: 11px; color: var(--muted-fg); display: flex;
+      justify-content: space-between; gap: 8px; flex-wrap: wrap;
+      border-top: 1px solid var(--line); padding-top: 6px;
+    }
+    details.drawer {
+      background: var(--surface); border: 1px solid var(--line); border-radius: 12px;
+      padding: 10px 13px;
+    }
+    details.drawer summary {
+      cursor: pointer; font-weight: 700; font-size: 13px; list-style: none;
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    }
+    details.drawer summary::-webkit-details-marker { display: none; }
+    .drawer-body { margin-top: 10px; display: flex; flex-direction: column; gap: 8px; }
+    .paste-box {
+      min-height: 82px; max-height: 180px; overflow: auto;
+      padding: 9px 11px; border-radius: 9px; border: 1px dashed var(--line);
+      background: var(--bg); font-family: var(--mono); font-size: 11.5px;
+      white-space: pre-wrap; word-break: break-all; outline: none;
+    }
+    .paste-box:empty::before { content: attr(data-placeholder); color: var(--muted-fg); }
+    .paste-box:focus { border-color: var(--brand); border-style: solid; }
+    .row-btns { display: flex; gap: 8px; flex-wrap: wrap; }
+    .guide-list { margin: 0; padding-left: 18px; color: var(--muted-fg); font-size: 12.5px; display: flex; flex-direction: column; gap: 4px; }
+    .empty-card {
+      background: var(--surface); border: 1px dashed var(--line); border-radius: 13px;
+      padding: 22px 16px; text-align: center; display: flex; flex-direction: column; gap: 10px; align-items: center;
+    }
+    .empty-card h3 { margin: 0; font-size: 15px; }
+    .empty-card p { margin: 0; font-size: 12.5px; color: var(--muted-fg); max-width: 440px; }
+    .toast {
+      position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%) translateY(12px);
+      background: #0f172a; color: #f8fafc; padding: 8px 14px; border-radius: 999px;
+      font-size: 12px; font-weight: 600; opacity: 0; pointer-events: none;
+      transition: opacity .18s, transform .18s; z-index: 99; max-width: calc(100vw - 24px);
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+    .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+    @media (max-width: 560px) {
+      .wrap { padding: 10px 10px 24px; }
+      .action-grid { grid-template-columns: 1fr; }
+      .btn { min-height: 42px; }
+      .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .cards { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="hero">
+      <div class="hero-top">
+        <div class="hero-title">
+          <span>Magpie 额度看板</span>
+          <span class="ver-badge">v0.1.0 · 非官方</span>
+          <span class="mode-badge" id="modeBadge">检测中</span>
+        </div>
+        <span class="fresh-pill" id="freshPill">未加载快照</span>
+      </div>
+      <p class="hero-sub">在 Mira 的桌面、网页和手机端直接查看电脑上本机 Magpie 的剩余额度和重置倒计时（连本机 127.0.0.1:3425，不走大模型，也不收集密钥）。</p>
+      <div class="action-grid">
+        <button type="button" class="btn primary" id="liveRefreshBtn">刷新额度</button>
+        <button type="button" class="btn" id="autoPollBtn">自动刷新：关</button>
+        <button type="button" class="btn" id="openFileBtn">打开快照文件</button>
+      </div>
+      <div class="alert-bar" id="alertBar">
+        <span class="alert-text" id="alertText"></span>
+        <button type="button" class="btn subtle" id="fallbackPromptBtn">改用主控刷新</button>
+      </div>
+    </div>
+
+    <div class="kpi-grid" id="kpiGrid" style="display:none"></div>
+    <div class="filter-row" id="filterRow" style="display:none">
+      <div class="pills" id="filterPills"></div>
+      <div class="row-btns">
+        <button type="button" class="btn subtle" id="clearSnapBtn">清空缓存</button>
+      </div>
+    </div>
+
+    <div id="contentArea"></div>
+
+    <details class="drawer" id="importDrawer">
+      <summary>
+        <span>备选：手动导入 JSON 或让主控生成快照</span>
+        <span class="tag">纯本地</span>
+      </summary>
+      <div class="drawer-body">
+        <div class="row-btns">
+          <button type="button" class="btn" id="refreshPromptBtn">让主控生成快照文件</button>
+          <button type="button" class="btn" id="schedulePromptBtn">配 15 分钟定时快照</button>
+          <button type="button" class="btn" id="stdoutPromptBtn">让主控打印 JSON</button>
+          <button type="button" class="btn" id="sampleBtn">加载示例预览</button>
+        </div>
+        <div class="paste-box" id="pasteBox" contenteditable="true" spellcheck="false" data-placeholder="把 fetch_magpie_quotas.py --stdout 输出的 JSON 粘贴到这里，点「导入并保存」即可在桌面和手机端查看..."></div>
+        <div class="row-btns">
+          <button type="button" class="btn primary" id="applyPasteBtn">导入并保存</button>
+          <button type="button" class="btn" id="readClipBtn">从剪贴板读取</button>
+        </div>
+      </div>
+    </details>
+
+    <details class="drawer">
+      <summary>
+        <span>原理与隐私说明</span>
+        <span class="tag">只读 · 仅连本机</span>
+      </summary>
+      <div class="drawer-body">
+        <ol class="guide-list">
+          <li><strong>为什么能直接刷新</strong>：插件带了一个本机只读服务（pro.mira/service/magpie-quota-mcp.mjs，writes: false），需要时由 Mira 拉起，空闲 60 秒自动停掉。点「刷新额度」会直接查询电脑上的 Magpie（先从 setting.json 读回环地址，不读密钥，找不到就用 127.0.0.1:3425），不经过大模型。</li>
+          <li><strong>不碰外网、不存密钥</strong>：只连本机回环地址（127.0.0.1 / localhost / ::1），不写文件、不起子进程，返回前会按白名单去掉 email、pin、actions、token 等非展示字段。</li>
+          <li><strong>离线兜底</strong>：每次刷新后的数据会先脱敏再缓存在 space.storage 里；如果电脑没开 Magpie 或当前环境不支持本机服务，可以展开上方抽屉让主控跑脚本，或者直接粘贴 JSON 导入。</li>
+        </ol>
+      </div>
+    </details>
+  </div>
+  <div class="toast" id="toast"></div>
+
+  <script>
+    (function () {
+      var space = window.space || null;
+      var STORAGE_KEY = 'magpie_quotas_snapshot';
+      var activeFilter = 'all';
+      var currentState = null;
+      var usingSample = false;
+      var isRefreshing = false;
+      var autoPollOn = false;
+      var autoPollTimer = null;
+      var lastStatusSentAt = 0;
+      var lastStatusKey = null;
+      var pendingStatusTimer = null;
+      var pendingStatusPayload = null;
+
+      var SAMPLE_SNAPSHOT = {
+        schemaVersion: '1.0',
+        source: 'magpie-sample',
+        fetchedAt: new Date(Date.now() - 90000).toISOString(),
+        fetchedTs: Math.floor((Date.now() - 90000) / 1000),
+        latencyMs: 18,
+        catalogMerged: true,
+        providers: [
+          {
+            provider: 'opendesign',
+            name: 'Open Design',
+            kind: 'subscription',
+            plan: 'Design Plan Go',
+            balance: '$1.00',
+            lastServedAt: new Date(Date.now() - 180000).toISOString(),
+            last: true,
+            windows: [
+              { name: '5 hours', used: 5.7, remaining: 94.3, limit: 50000, amount: 2870, unit: 'credits', display: '2870 / 50k credits', resetsAt: new Date(Date.now() + 2 * 3600000 + 15 * 60000).toISOString() },
+              { name: '7 days', used: 76.6, remaining: 23.4, limit: 150000, amount: 114887, unit: 'credits', display: '115k / 150k credits', resetsAt: new Date(Date.now() + 36 * 3600000).toISOString() }
+            ],
+            models: [
+              { id: 'opendesign/deepseek-v4.1-flash', displayName: 'DeepSeek V4.1 Flash' },
+              { id: 'opendesign/minimax-m4', displayName: 'MiniMax-M4' }
+            ]
+          },
+          {
+            provider: 'minimax-cn',
+            name: 'MiniMax (China)',
+            kind: 'plan',
+            plan: 'Coding Plan',
+            balance: null,
+            lastServedAt: new Date(Date.now() - 5400000).toISOString(),
+            last: false,
+            windows: [
+              { name: '5 hours', used: 8.0, remaining: 92.0, limit: null, amount: null, unit: null, display: null, resetsAt: new Date(Date.now() + 4 * 3600000 + 20 * 60000).toISOString() },
+              { name: '7 days', used: 4.0, remaining: 96.0, limit: null, amount: null, unit: null, display: null, resetsAt: new Date(Date.now() + 5 * 86400000).toISOString() }
+            ],
+            models: [
+              { id: 'minimax-cn/MiniMax-M4', displayName: 'MiniMax-M4' },
+              { id: 'minimax-cn/DeepSeek-Flash', displayName: 'DeepSeek V4.1 Flash' },
+              { id: 'minimax-cn/MiniMax-M3.1-Flash', displayName: 'MiniMax-M3.1-Flash' }
+            ]
+          },
+          {
+            provider: 'paygo-demo',
+            name: 'Pay-As-You-Go Pool',
+            kind: 'balance',
+            plan: 'Prepaid',
+            balance: '$58.20',
+            lastServedAt: new Date(Date.now() - 900000).toISOString(),
+            last: false,
+            windows: [],
+            models: [
+              { id: 'paygo-demo/glm-5.3', displayName: 'GLM-5.3' }
+            ]
+          }
+        ]
+      };
+
+      function safeText(v, maxLen) {
+        if (typeof v === 'string') return maxLen ? v.slice(0, maxLen) : v;
+        if (typeof v === 'number') return isFinite(v) ? String(v) : '';
+        if (typeof v === 'boolean') return String(v);
+        return '';
+      }
+
+      function esc(s) {
+        return safeText(s)
+          .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+      }
+
+      function fitCols(str, maxCols) {
+        var out = '';
+        var cols = 0;
+        var s = safeText(str);
+        for (var i = 0; i < s.length; i++) {
+          var cp = s.codePointAt(i);
+          var ch = cp > 0xffff ? s.slice(i, i + 2) : s[i];
+          if (cp > 0xffff) i++;
+          var w = (cp > 0x7f) ? 2 : 1;
+          if (cols + w > maxCols) break;
+          out += ch;
+          cols += w;
+        }
+        return out;
+      }
+
+      function buildSanitizedSnapshotJson(state) {
+        var provs = [];
+        for (var i = 0; i < state.providers.length; i++) {
+          var p = state.providers[i];
+          var wins = [];
+          for (var j = 0; j < p.windows.length; j++) {
+            var w = p.windows[j];
+            wins.push({
+              name: w.name,
+              used: w.used,
+              remaining: w.remaining,
+              limit: w.limit,
+              amount: w.amount,
+              display: w.display || null,
+              resetsAt: w.resetsAt || null
+            });
+          }
+          var mods = [];
+          for (var k = 0; k < p.models.length; k++) {
+            mods.push({ id: p.models[k], displayName: p.models[k] });
+          }
+          provs.push({
+            provider: p.provider,
+            name: p.name,
+            kind: p.kind,
+            plan: p.plan || null,
+            balance: p.balance,
+            renew: p.renew || null,
+            until: p.until || null,
+            lastServedAt: p.lastServedAt || null,
+            last: Boolean(p.last),
+            windows: wins,
+            models: mods
+          });
+        }
+        return JSON.stringify({
+          schemaVersion: '1.0',
+          source: state.source || 'magpie-sanitized',
+          fetchedTs: state.fetchedTs,
+          latencyMs: state.latencyMs,
+          providers: provs
+        });
+      }
+
+      function hasLiveService() {
+        return Boolean(space && space.service && typeof space.service.call === 'function');
+      }
+
+      function updateModeBadge() {
+        var el = document.getElementById('modeBadge');
+        if (!el) return;
+        if (hasLiveService()) {
+          el.textContent = '本机直连';
+          el.className = 'mode-badge live';
+        } else {
+          el.textContent = '离线快照';
+          el.className = 'mode-badge';
+        }
+      }
+
+      function showAlert(msg) {
+        var bar = document.getElementById('alertBar');
+        var txt = document.getElementById('alertText');
+        if (!bar || !txt) return;
+        if (!msg) {
+          bar.classList.remove('show');
+          txt.textContent = '';
+          return;
+        }
+        txt.textContent = msg;
+        bar.classList.add('show');
+      }
+
+      function toast(msg) {
+        if (space && space.ui && typeof space.ui.toast === 'function') {
+          try { space.ui.toast(msg); } catch (e) {}
+        }
+        var el = document.getElementById('toast');
+        if (!el) return;
+        el.textContent = msg;
+        el.classList.add('show');
+        clearTimeout(el._t);
+        el._t = setTimeout(function () { el.classList.remove('show'); }, 2400);
+      }
+
+      function toNum(v) {
+        if (typeof v === 'number' && isFinite(v)) return v;
+        if (typeof v === 'string' && v.trim() !== '') {
+          var n = Number(v.trim().replace(/^[$¥€£]+/, '').replace(/,/g, '').replace(/%$/, ''));
+          if (isFinite(n)) return n;
+        }
+        return null;
+      }
+
+      function round1(n) {
+        return Math.max(0, Math.min(100, Math.round(n * 10) / 10));
+      }
+
+      function parseWindow(raw) {
+        var w = raw && typeof raw === 'object' ? raw : {};
+        var used = toNum(w.used);
+        var rem = toNum(w.remaining);
+        var limit = toNum(w.limit);
+        var amount = toNum(w.amount);
+        var pct = null;
+        if (rem !== null && used !== null && rem >= 0 && rem <= 100 && used >= 0 && used <= 100 && Math.abs((rem + used) - 100) <= 2.5) {
+          pct = round1(rem);
+        } else if (limit === null && rem !== null && rem >= 0 && rem <= 100) {
+          pct = round1(rem);
+        } else if (limit === null && used !== null && used >= 0 && used <= 100) {
+          pct = round1(100 - used);
+        } else if (amount !== null && limit !== null && limit > 0) {
+          pct = round1(((limit - amount) / limit) * 100);
+        } else if (rem !== null && limit !== null && limit > 0) {
+          pct = round1((rem / limit) * 100);
+        } else if (used !== null && limit !== null && limit > 0) {
+          pct = round1(((limit - used) / limit) * 100);
+        } else if (rem !== null && used !== null && (rem + used) > 0) {
+          pct = round1((rem / (rem + used)) * 100);
+        } else if (rem !== null && rem <= 0) {
+          pct = 0;
+        }
+        var status = 'ok';
+        if (pct !== null) {
+          if (pct <= 0) status = 'exhausted';
+          else if (pct < 25) status = 'low';
+        }
+        return {
+          name: safeText(w.name, 80) || 'Quota',
+          used: used,
+          remaining: rem,
+          limit: limit,
+          amount: amount,
+          display: safeText(w.display, 120),
+          resetsAt: safeText(w.resetsAt, 64) || null,
+          remainPct: pct,
+          status: status
+        };
+      }
+
+      function parseSnapshot(textOrObj) {
+        var obj;
+        if (typeof textOrObj === 'string') {
+          var trimmed = textOrObj.trim();
+          if (!trimmed) return { ok: false, empty: true, providers: [] };
+          try { obj = JSON.parse(trimmed); } catch (e) { return { ok: false, error: 'JSON 格式无效，请检查是否完整复制', providers: [] }; }
+        } else if (textOrObj && typeof textOrObj === 'object') {
+          obj = textOrObj;
+        } else {
+          return { ok: false, empty: true, providers: [] };
+        }
+        if (obj && !Array.isArray(obj) && obj.ok === false && obj.error) {
+          return { ok: false, error: safeText(obj.error, 200) || '请求失败', providers: [] };
+        }
+        var rawList = Array.isArray(obj) ? obj : (obj && (Array.isArray(obj.providers) ? obj.providers : (Array.isArray(obj.data) ? obj.data : (Array.isArray(obj.items) ? obj.items : null))));
+        if (!Array.isArray(rawList)) return { ok: false, error: '未找到 providers 或 data 数组', providers: [] };
+
+        var providers = [];
+        var stats = { total: 0, ok: 0, low: 0, exhausted: 0, models: 0, minPct: null };
+        for (var i = 0; i < rawList.length; i++) {
+          var it = rawList[i];
+          if (!it || typeof it !== 'object') continue;
+          var wins = [];
+          var rw = Array.isArray(it.windows) ? it.windows : [];
+          for (var j = 0; j < rw.length; j++) wins.push(parseWindow(rw[j]));
+          var models = [];
+          var rm = Array.isArray(it.models) ? it.models : [];
+          for (var k = 0; k < rm.length; k++) {
+            var m = rm[k];
+            if (typeof m === 'string' && m.trim()) models.push(m.trim().slice(0, 100));
+            else if (m && typeof m === 'object') {
+              var dn = (safeText(m.displayName, 100) || safeText(m.id, 120)).trim();
+              if (dn) models.push(dn);
+            }
+          }
+          var minPct = null;
+          for (var q = 0; q < wins.length; q++) {
+            if (wins[q].remainPct !== null && (minPct === null || wins[q].remainPct < minPct)) minPct = wins[q].remainPct;
+          }
+          var bal = (it.balance !== null && it.balance !== undefined) ? (safeText(it.balance, 64) || null) : null;
+          var balNum = toNum(bal);
+          var st = 'ok';
+          if (minPct !== null) {
+            if (minPct <= 0) st = 'exhausted';
+            else if (minPct < 25) st = 'low';
+            if (stats.minPct === null || minPct < stats.minPct) stats.minPct = minPct;
+          } else if (balNum !== null && balNum <= 0) {
+            st = 'exhausted';
+          }
+          var provStr = safeText(it.provider, 120).trim();
+          var nameStr = safeText(it.name, 120).trim() || provStr || 'Unknown';
+          var provKey = (provStr || nameStr).toLowerCase();
+          providers.push({
+            provider: provStr,
+            name: nameStr,
+            provKey: provKey,
+            acctNo: null,
+            kind: safeText(it.kind, 60).trim(),
+            plan: safeText(it.plan, 80).trim(),
+            balance: bal,
+            renew: safeText(it.renew, 64).trim(),
+            until: safeText(it.until, 64).trim(),
+            lastServedAt: safeText(it.lastServedAt, 64).trim(),
+            last: Boolean(it.last),
+            windows: wins,
+            models: models,
+            minPct: minPct,
+            status: st
+          });
+          stats.total++;
+          stats[st]++;
+          stats.models += models.length;
+        }
+        // Assign deterministic multi-account #1/#2 labels independent of raw/cache serialization order
+        var groupsByProv = {};
+        for (var g = 0; g < providers.length; g++) {
+          var gk = providers[g].provKey;
+          if (!gk) continue;
+          if (!groupsByProv[gk]) groupsByProv[gk] = [];
+          groupsByProv[gk].push(providers[g]);
+        }
+        for (var gkey in groupsByProv) {
+          if (!Object.prototype.hasOwnProperty.call(groupsByProv, gkey)) continue;
+          var grp = groupsByProv[gkey];
+          if (grp.length <= 1) continue;
+          grp.sort(function (a, b) {
+            if (a.last !== b.last) return a.last ? -1 : 1;
+            var sa = a.lastServedAt || '';
+            var sb = b.lastServedAt || '';
+            if (sa !== sb) return sb.localeCompare(sa);
+            var pa = a.plan || '';
+            var pb = b.plan || '';
+            if (pa !== pb) return pa.localeCompare(pb);
+            var ba = a.balance || '';
+            var bb = b.balance || '';
+            if (ba !== bb) return ba.localeCompare(bb);
+            var wa = a.windows.map(function (w) { return w.name + ':' + (w.remainPct === null ? '' : w.remainPct); }).join('|');
+            var wb = b.windows.map(function (w) { return w.name + ':' + (w.remainPct === null ? '' : w.remainPct); }).join('|');
+            return wa.localeCompare(wb);
+          });
+          for (var gi = 0; gi < grp.length; gi++) {
+            grp[gi].acctNo = gi + 1;
+          }
+        }
+        var rank = { exhausted: 0, low: 1, ok: 2 };
+        providers.sort(function (a, b) {
+          if (rank[a.status] !== rank[b.status]) return rank[a.status] - rank[b.status];
+          var pa = a.minPct === null ? 999 : a.minPct;
+          var pb = b.minPct === null ? 999 : b.minPct;
+          if (pa !== pb) return pa - pb;
+          if (a.last !== b.last) return a.last ? -1 : 1;
+          var cmp = a.name.localeCompare(b.name);
+          if (cmp !== 0) return cmp;
+          return (a.acctNo || 0) - (b.acctNo || 0);
+        });
+        var fetchedAt = obj && !Array.isArray(obj) ? (obj.fetchedAt || obj.fetched_at || null) : null;
+        var fetchedTs = obj && !Array.isArray(obj) ? toNum(obj.fetchedTs !== undefined ? obj.fetchedTs : obj.fetched_ts) : null;
+        if (!fetchedTs && fetchedAt) {
+          var ms = Date.parse(fetchedAt);
+          if (isFinite(ms)) fetchedTs = Math.floor(ms / 1000);
+        }
+        return {
+          ok: true,
+          source: obj && !Array.isArray(obj) && obj.source ? String(obj.source) : '',
+          fetchedTs: fetchedTs,
+          latencyMs: obj && !Array.isArray(obj) ? toNum(obj.latencyMs) : null,
+          providers: providers,
+          stats: stats
+        };
+      }
+
+      function extractServiceResult(res) {
+        if (!res) return { ok: false, error: '本机服务未返回数据' };
+        if (typeof res === 'string') return { ok: true, rawText: res };
+        var inner = res.result && typeof res.result === 'object' ? res.result : res;
+        if (inner.isError === true) {
+          if (inner.structuredContent && inner.structuredContent.error) {
+            return { ok: false, error: String(inner.structuredContent.error) };
+          }
+          if (Array.isArray(inner.content)) {
+            for (var e = 0; e < inner.content.length; e++) {
+              if (inner.content[e] && typeof inner.content[e].text === 'string') {
+                try {
+                  var ep = JSON.parse(inner.content[e].text);
+                  if (ep && ep.error) return { ok: false, error: String(ep.error) };
+                } catch (_) {
+                  return { ok: false, error: inner.content[e].text };
+                }
+              }
+            }
+          }
+          return { ok: false, error: '本机 Magpie 查询失败' };
+        }
+        if (inner.structuredContent && typeof inner.structuredContent === 'object') {
+          if (inner.structuredContent.ok === false && inner.structuredContent.error) {
+            return { ok: false, error: String(inner.structuredContent.error) };
+          }
+          return { ok: true, rawText: JSON.stringify(inner.structuredContent) };
+        }
+        if (Array.isArray(inner.content)) {
+          for (var i = 0; i < inner.content.length; i++) {
+            var block = inner.content[i];
+            if (block && typeof block.text === 'string' && block.text.trim()) {
+              return { ok: true, rawText: block.text.trim() };
+            }
+          }
+        }
+        if (Array.isArray(inner) || Array.isArray(inner.providers) || Array.isArray(inner.data)) {
+          return { ok: true, rawText: JSON.stringify(inner) };
+        }
+        if (typeof inner.text === 'string' && inner.text.trim()) {
+          return { ok: true, rawText: inner.text.trim() };
+        }
+        return { ok: false, error: '无法识别本机服务返回格式' };
+      }
+
+      function flushHostStatus(shortTxt, tipTxt) {
+        if (!space || !space.ui || typeof space.ui.status !== 'function') return;
+        var key = shortTxt + '\n' + tipTxt;
+        if (key === lastStatusKey) {
+          // Cancel any stale throttled update so rapid A -> B -> A never later overwrites A with stale B
+          pendingStatusPayload = null;
+          if (pendingStatusTimer) {
+            clearTimeout(pendingStatusTimer);
+            pendingStatusTimer = null;
+          }
+          return;
+        }
+        var now = Date.now();
+        var waitMs = 2000 - (now - lastStatusSentAt);
+        if (lastStatusSentAt > 0 && waitMs > 0) {
+          pendingStatusPayload = { s: shortTxt, t: tipTxt };
+          if (!pendingStatusTimer) {
+            pendingStatusTimer = setTimeout(function () {
+              pendingStatusTimer = null;
+              var p = pendingStatusPayload;
+              pendingStatusPayload = null;
+              if (p) flushHostStatus(p.s, p.t);
+            }, waitMs + 20);
+          }
+          return;
+        }
+        lastStatusSentAt = now;
+        lastStatusKey = key;
+        try { space.ui.status(shortTxt, tipTxt); } catch (e) {}
+      }
+
+      function updateHostStatus(state) {
+        if (!space || !space.ui || typeof space.ui.status !== 'function') return;
+        if (!state || !state.ok || usingSample) {
+          flushHostStatus('', '');
+          return;
+        }
+        var st = state.stats;
+        var shortTxt = '';
+        if (st.exhausted > 0) {
+          shortTxt = st.exhausted <= 99 ? ('耗尽' + st.exhausted) : '耗99+';
+        } else if (st.minPct !== null) {
+          shortTxt = Math.round(st.minPct) + '%';
+        } else {
+          shortTxt = st.total <= 99 ? (st.total + '渠道') : (Math.min(st.total, 999) + '渠');
+        }
+        var tip = 'Magpie 额度：正常 ' + st.ok + ' · 偏紧 ' + st.low + ' · 耗尽 ' + st.exhausted;
+        if (st.minPct !== null) tip += '（最低 ' + st.minPct + '%）';
+        flushHostStatus(fitCols(shortTxt, 6), tip.slice(0, 80));
+      }
+
+      function fmtCountdown(iso) {
+        if (!iso) return '';
+        var ms = Date.parse(iso);
+        if (!isFinite(ms)) return '';
+        var diffMin = Math.round((ms - Date.now()) / 60000);
+        if (diffMin <= 0) return '即将重置';
+        if (diffMin < 60) return diffMin + ' 分钟后重置';
+        var h = Math.floor(diffMin / 60);
+        var m = diffMin % 60;
+        if (h < 24) return h + 'h ' + (m < 10 ? '0' : '') + m + 'm 后重置';
+        return Math.floor(h / 24) + ' 天 ' + (h % 24) + 'h 后重置';
+      }
+
+      function fmtRelativePast(iso) {
+        if (!iso) return '';
+        var ms = Date.parse(iso);
+        if (!isFinite(ms)) return '';
+        var sec = Math.max(0, Math.floor((Date.now() - ms) / 1000));
+        if (sec < 60) return '刚刚调用';
+        var min = Math.floor(sec / 60);
+        if (min < 60) return min + ' 分钟前调用';
+        var h = Math.floor(min / 60);
+        if (h < 24) return h + ' 小时前调用';
+        return Math.floor(h / 24) + ' 天前调用';
+      }
+
+      function fmtAge(ts) {
+        if (!ts) return { text: '已加载快照', cls: 'fresh' };
+        var sec = Math.max(0, Math.floor(Date.now() / 1000) - ts);
+        if (sec < 60) return { text: '刚刚更新', cls: 'fresh' };
+        var min = Math.floor(sec / 60);
+        if (min < 30) return { text: min + ' 分钟前更新', cls: 'fresh' };
+        if (min < 120) return { text: min + ' 分钟前（建议刷新）', cls: 'stale' };
+        return { text: Math.floor(min / 60) + ' 小时前（已过期）', cls: 'stale' };
+      }
+
+      function sendPrompt(cmd, okMsg) {
+        if (space && space.ui && typeof space.ui.fillComposer === 'function') {
+          try {
+            space.ui.fillComposer(cmd);
+            toast(okMsg);
+            return;
+          } catch (e) {}
+        }
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(cmd).then(function () {
+            toast('已复制指令到剪贴板');
+          }).catch(function () { toast(okMsg); });
+        }
+      }
+
+      function render() {
+        updateModeBadge();
+        var freshEl = document.getElementById('freshPill');
+        var kpiEl = document.getElementById('kpiGrid');
+        var filterRow = document.getElementById('filterRow');
+        var pillsEl = document.getElementById('filterPills');
+        var contentEl = document.getElementById('contentArea');
+
+        if (!currentState || !currentState.ok) {
+          freshEl.textContent = '未加载快照';
+          freshEl.className = 'fresh-pill';
+          kpiEl.style.display = 'none';
+          filterRow.style.display = 'none';
+          var liveHint = hasLiveService()
+            ? '点上方「刷新额度」直接拉取电脑上 Magpie 的剩余额度（不走大模型），也可以先加载示例看看效果。'
+            : '点下方「让主控生成快照文件」生成 _magpie_quotas.json，也可以先加载示例看看效果。';
+          contentEl.innerHTML =
+            '<div class="empty-card">' +
+            '<h3>还没有 Magpie 额度数据</h3>' +
+            '<p>' + esc(liveHint) + '</p>' +
+            '<div class="row-btns">' +
+            (hasLiveService() ? '<button type="button" class="btn primary" id="emptyLiveBtn">立刻实时刷新</button>' : '') +
+            '<button type="button" class="btn' + (hasLiveService() ? '' : ' primary') + '" id="emptySampleBtn">加载示例预览</button>' +
+            '<button type="button" class="btn" id="emptyImportBtn">粘贴 JSON 导入</button>' +
+            '</div></div>';
+          var elv = document.getElementById('emptyLiveBtn');
+          if (elv) elv.onclick = function () { refreshLive(false); };
+          var es = document.getElementById('emptySampleBtn');
+          if (es) es.onclick = function () { loadSample(false); };
+          var ei = document.getElementById('emptyImportBtn');
+          if (ei) ei.onclick = function () { document.getElementById('importDrawer').setAttribute('open', ''); };
+          return;
+        }
+
+        var age = fmtAge(currentState.fetchedTs);
+        var latTxt = currentState.latencyMs !== null && !usingSample ? (' · ' + currentState.latencyMs + 'ms') : '';
+        freshEl.textContent = usingSample ? '示例数据 · 预览模式' : (age.text + latTxt);
+        freshEl.className = 'fresh-pill ' + (usingSample ? '' : age.cls);
+
+        var st = currentState.stats;
+        kpiEl.style.display = 'grid';
+        kpiEl.innerHTML =
+          '<div class="kpi"><div class="kpi-label">渠道数</div><div class="kpi-val">' + st.total + '</div></div>' +
+          '<div class="kpi"><div class="kpi-label">正常</div><div class="kpi-val ok">' + st.ok + '</div></div>' +
+          '<div class="kpi"><div class="kpi-label">偏紧 (&lt;25%)</div><div class="kpi-val low">' + st.low + '</div></div>' +
+          '<div class="kpi"><div class="kpi-label">已耗尽</div><div class="kpi-val exhausted">' + st.exhausted + '</div></div>';
+
+        filterRow.style.display = 'flex';
+        var filters = [
+          { id: 'all', label: '全部 (' + st.total + ')' },
+          { id: 'exhausted', label: '耗尽 (' + st.exhausted + ')' },
+          { id: 'low', label: '偏紧 (' + st.low + ')' },
+          { id: 'ok', label: '正常 (' + st.ok + ')' }
+        ];
+        pillsEl.innerHTML = filters.map(function (f) {
+          return '<button type="button" class="pill' + (activeFilter === f.id ? ' active' : '') + '" data-f="' + f.id + '">' + esc(f.label) + '</button>';
+        }).join('');
+        var pBtns = pillsEl.querySelectorAll('.pill');
+        for (var i = 0; i < pBtns.length; i++) {
+          pBtns[i].onclick = function () { activeFilter = this.getAttribute('data-f'); render(); };
+        }
+
+        var list = currentState.providers.filter(function (p) {
+          return activeFilter === 'all' || p.status === activeFilter;
+        });
+        if (!list.length) {
+          contentEl.innerHTML = '<div class="empty-card"><h3>当前筛选下无渠道</h3><p>切回「全部」即可查看全部 Magpie 渠道。</p></div>';
+          return;
+        }
+
+        var statusLabel = { ok: '正常', low: '偏紧', exhausted: '已耗尽' };
+        var html = '<div class="cards">';
+        for (var c = 0; c < list.length; c++) {
+          var p = list[c];
+          html += '<div class="card ' + p.status + '">';
+          html += '<div class="card-head"><div><div class="card-name">' + esc(p.name);
+          if (p.acctNo !== null) html += ' <span class="tag">#' + p.acctNo + '</span>';
+          if (p.last) html += ' <span class="tag live">最近使用</span>';
+          html += '</div><div class="card-sub">';
+          if (p.provider) html += '<span class="tag">' + esc(p.provider) + '</span>';
+          if (p.plan) html += '<span class="tag">' + esc(p.plan) + '</span>';
+          html += '</div></div><span class="status-chip ' + p.status + '"><span class="dot"></span>' + statusLabel[p.status] + '</span></div>';
+
+          if (p.balance !== null && p.balance !== '') {
+            html += '<div class="balance-box"><span class="kpi-label">账号余额</span><span class="balance-val">' + esc(p.balance) + '</span></div>';
+          }
+
+          if (p.windows.length > 0) {
+            html += '<div class="win-list">';
+            for (var w = 0; w < p.windows.length; w++) {
+              var win = p.windows[w];
+              var pctTxt = win.remainPct !== null ? ('剩 ' + win.remainPct + '%') : '不限';
+              var barW = win.remainPct !== null ? win.remainPct : 100;
+              var cd = fmtCountdown(win.resetsAt);
+              html += '<div><div class="win-row"><strong>' + esc(win.name) + '</strong><span class="win-pct ' + win.status + '">' + esc(pctTxt) + '</span></div>';
+              html += '<div class="bar-track"><div class="bar-fill ' + win.status + '" style="width:' + barW + '%"></div></div>';
+              if (win.display || cd) {
+                html += '<div class="win-meta"><span>' + esc(win.display || '') + '</span><span>' + esc(cd) + '</span></div>';
+              }
+              html += '</div>';
+            }
+            html += '</div>';
+          }
+
+          if (p.models.length > 0) {
+            html += '<div class="models-wrap"><div class="models-title">可用模型 (' + p.models.length + ')</div><div class="model-chips">';
+            for (var m = 0; m < p.models.length; m++) {
+              html += '<span class="model-chip">' + esc(p.models[m]) + '</span>';
+            }
+            html += '</div></div>';
+          }
+
+          var servedTxt = fmtRelativePast(p.lastServedAt);
+          var untilTxt = p.until ? ('到期：' + p.until.slice(0, 10)) : '';
+          if (servedTxt || untilTxt) {
+            html += '<div class="card-foot"><span>' + esc(servedTxt) + '</span><span>' + esc(untilTxt) + '</span></div>';
+          }
+          html += '</div>';
+        }
+        html += '</div>';
+        contentEl.innerHTML = html;
+      }
+
+      async function saveAndLoad(text, isSample) {
+        var parsed = parseSnapshot(text);
+        if (!parsed.ok) {
+          toast(parsed.error || '导入失败');
+          return { ok: false, persisted: false, noStorage: false };
+        }
+        usingSample = Boolean(isSample);
+        currentState = parsed;
+        if (!isSample) showAlert('');
+        var persisted = false;
+        var noStorage = false;
+        if (!isSample) {
+          if (space && space.storage && typeof space.storage.set === 'function') {
+            try {
+              var setRes = await space.storage.set(STORAGE_KEY, buildSanitizedSnapshotJson(parsed));
+              if (setRes && typeof setRes === 'object' && setRes.kept === false) {
+                showAlert('数据已显示，但没存进缓存（可能超过单条大小限制），关掉页面后需重新刷新。');
+              } else {
+                persisted = true;
+              }
+            } catch (e) {
+              showAlert('数据已显示，但没存进缓存（可能超过单条大小限制），关掉页面后需重新刷新。');
+            }
+          } else {
+            noStorage = true;
+          }
+        }
+        updateHostStatus(currentState);
+        render();
+        return { ok: true, persisted: persisted, noStorage: noStorage };
+      }
+
+      async function refreshLive(silent) {
+        if (isRefreshing) return false;
+        if (!hasLiveService()) {
+          if (!silent) {
+            showAlert('当前环境未挂载本机服务，可点右侧「改用主控刷新」或在下方抽屉手动导入。');
+            toast('本机直连服务不可用');
+          }
+          return false;
+        }
+        var btn = document.getElementById('liveRefreshBtn');
+        isRefreshing = true;
+        if (btn) {
+          btn.disabled = true;
+          btn.textContent = '刷新中…';
+        }
+        try {
+          var rawRes = await space.service.call('magpie', 'get_quotas', {});
+          var extracted = extractServiceResult(rawRes);
+          if (!extracted.ok) {
+            var msg = extracted.error || '本机 Magpie 刷新失败';
+            showAlert('刷新失败：' + msg + '（请确认电脑上的 Magpie 正在运行）');
+            if (!silent) toast(msg);
+            return false;
+          }
+          var res = await saveAndLoad(extracted.rawText, false);
+          if (res.ok && !silent) {
+            var lat = currentState && currentState.latencyMs !== null ? (' · ' + currentState.latencyMs + 'ms') : '';
+            toast(res.persisted
+              ? ('已刷新（' + currentState.stats.total + ' 个渠道' + lat + '）')
+              : (res.noStorage
+                ? ('已刷新当前页（' + currentState.stats.total + ' 个渠道' + lat + '，未缓存）')
+                : ('已刷新（' + currentState.stats.total + ' 个渠道' + lat + '，但写入缓存失败）')));
+          }
+          return res.ok;
+        } catch (err) {
+          var errMsg = (err && err.message) ? err.message : String(err || '未知错误');
+          showAlert('连不上本机服务：' + errMsg + '（若电脑没开 Magpie，可改用主控刷新）');
+          if (!silent) toast('刷新失败：' + errMsg);
+          return false;
+        } finally {
+          isRefreshing = false;
+          if (btn) {
+            btn.disabled = false;
+            btn.textContent = '刷新额度';
+          }
+        }
+      }
+
+      function toggleAutoPoll() {
+        var btn = document.getElementById('autoPollBtn');
+        if (!hasLiveService()) {
+          toast('自动轮询需要本机直连服务；当前可用主控定时任务');
+          return;
+        }
+        autoPollOn = !autoPollOn;
+        if (autoPollTimer) {
+          clearInterval(autoPollTimer);
+          autoPollTimer = null;
+        }
+        if (autoPollOn) {
+          btn.textContent = '自动刷新：60s';
+          btn.className = 'btn active-toggle';
+          autoPollTimer = setInterval(function () {
+            if (document.visibilityState === 'visible') refreshLive(true);
+          }, 60000);
+          toast('已开启每 60 秒自动只读刷新（后台自动暂停）');
+        } else {
+          btn.textContent = '自动刷新：关';
+          btn.className = 'btn';
+          toast('已关闭自动刷新');
+        }
+      }
+
+      function loadSample(silent) {
+        saveAndLoad(JSON.stringify(SAMPLE_SNAPSHOT, null, 2), true);
+        if (!silent) toast('已加载示例数据（仅预览）');
+      }
+
+      function fillRefreshPrompt() {
+        sendPrompt(
+          '请运行 /magpie-quota-viewer 的随包脚本 fetch_magpie_quotas.py --out _magpie_quotas.json（零凭据只读），刷新本机 Magpie 剩余额度并简报结果。',
+          '已填入主控，发送即可刷新 _magpie_quotas.json'
+        );
+      }
+
+      document.getElementById('liveRefreshBtn').onclick = function () {
+        if (hasLiveService()) {
+          refreshLive(false);
+        } else {
+          fillRefreshPrompt();
+        }
+      };
+      document.getElementById('autoPollBtn').onclick = toggleAutoPoll;
+      document.getElementById('fallbackPromptBtn').onclick = fillRefreshPrompt;
+      document.getElementById('refreshPromptBtn').onclick = fillRefreshPrompt;
+      document.getElementById('schedulePromptBtn').onclick = function () {
+        sendPrompt(
+          '请使用 /magpie-quota-viewer 为当前工作区建一个每 15 分钟运行一次的只读定时任务，执行 fetch_magpie_quotas.py --out _magpie_quotas.json，方便随时查看本机 Magpie 剩余额度。',
+          '已填入主控，发送即可配置 15 分钟自动刷新'
+        );
+      };
+      document.getElementById('openFileBtn').onclick = function () {
+        if (space && space.ui && typeof space.ui.openFile === 'function') {
+          try {
+            var ret = space.ui.openFile('_magpie_quotas.json');
+            if (ret && typeof ret.then === 'function') {
+              ret.catch(function () {
+                toast('未能打开 _magpie_quotas.json，请先在工作区生成快照文件');
+              });
+            } else {
+              toast('已请求打开 _magpie_quotas.json');
+            }
+            return;
+          } catch (e) {}
+        }
+        toast('请在工作区文件列表中打开 _magpie_quotas.json');
+      };
+      document.getElementById('applyPasteBtn').onclick = async function () {
+        var txt = (document.getElementById('pasteBox').textContent || '').trim();
+        if (!txt) { toast('请先粘贴快照 JSON'); return; }
+        var res = await saveAndLoad(txt, false);
+        if (res.ok) {
+          document.getElementById('importDrawer').removeAttribute('open');
+          toast(res.persisted
+            ? '已导入并缓存，桌面和手机端都能看到'
+            : (res.noStorage ? '已加载到当前页（当前环境不支持跨端缓存）' : '已加载到当前页，但写入缓存失败'));
+        }
+      };
+      document.getElementById('readClipBtn').onclick = async function () {
+        if (!navigator.clipboard || !navigator.clipboard.readText) {
+          toast('当前环境不能直接读剪贴板，请手动粘贴到上方框里');
+          return;
+        }
+        try {
+          var txt = await navigator.clipboard.readText();
+          document.getElementById('pasteBox').textContent = txt || '';
+          if (txt && txt.trim()) {
+            var res = await saveAndLoad(txt, false);
+            if (res.ok) {
+              toast(res.persisted
+                ? '已从剪贴板导入并缓存'
+                : (res.noStorage ? '已从剪贴板加载（当前环境不支持跨端缓存）' : '已从剪贴板加载，但写入缓存失败'));
+            }
+          } else {
+            toast('剪贴板是空的');
+          }
+        } catch (e) {
+          toast('没拿到剪贴板权限，请手动粘贴到上方框里');
+        }
+      };
+      document.getElementById('sampleBtn').onclick = function () { loadSample(false); };
+      document.getElementById('stdoutPromptBtn').onclick = function () {
+        sendPrompt(
+          '请运行 /magpie-quota-viewer 的 fetch_magpie_quotas.py --stdout，输出脱敏后的 Magpie 额度 JSON 供我复制到看板。',
+          '已填入主控，发送即可获取脱敏 JSON'
+        );
+      };
+      document.getElementById('clearSnapBtn').onclick = async function () {
+        usingSample = false;
+        currentState = null;
+        showAlert('');
+        if (space && space.storage && typeof space.storage.remove === 'function') {
+          try { await space.storage.remove(STORAGE_KEY); } catch (e) {}
+        }
+        updateHostStatus(null);
+        render();
+        toast('已清空面板缓存');
+      };
+
+      window.addEventListener('beforeunload', function () {
+        if (autoPollTimer) { clearInterval(autoPollTimer); autoPollTimer = null; }
+        if (pendingStatusTimer) { clearTimeout(pendingStatusTimer); pendingStatusTimer = null; }
+      });
+
+      setInterval(function () {
+        if (currentState && currentState.ok && document.visibilityState === 'visible') {
+          render();
+        }
+      }, 30000);
+
+      async function boot() {
+        updateModeBadge();
+        var qp = new URLSearchParams(window.location.search);
+        if (qp.get('demo') === '1') {
+          loadSample(true);
+          if (qp.get('open') === 'import') {
+            document.getElementById('importDrawer').setAttribute('open', '');
+          }
+          return;
+        }
+        if (qp.get('open') === 'import') {
+          document.getElementById('importDrawer').setAttribute('open', '');
+        }
+        if (space && space.storage && typeof space.storage.get === 'function') {
+          try {
+            var saved = await space.storage.get(STORAGE_KEY);
+            if (typeof saved === 'string' && saved.trim()) {
+              await saveAndLoad(saved, false);
+            }
+          } catch (e) {}
+        }
+        if (!currentState) render();
+        if (hasLiveService()) {
+          refreshLive(true);
+        }
+      }
+
+      boot();
+    })();
+  </script>
+</body>
+</html>

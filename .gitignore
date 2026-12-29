@@ -1,0 +1,7 @@
+__pycache__/
+*.py[cod]
+*.tmp
+.DS_Store
+Thumbs.db
+_magpie_quotas.json
+magpie_quotas.json
